@@ -5,7 +5,7 @@ export type EvidenceField = 'location' | 'people' | 'injuries' | 'resources' | '
 export interface Evidence { field: EvidenceField; quote: string }
 export interface VideoObservation { description: string; atSeconds: number }
 export interface Extraction {
-  languages: Array<'hi' | 'bn' | 'en' | 'unknown'>;
+  languages: string[];
   location: string | null;
   people: number | null;
   peopleText: string | null;

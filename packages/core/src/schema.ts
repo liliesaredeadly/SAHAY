@@ -3,8 +3,10 @@ import type { Evidence, Extraction } from './types';
 
 const priority = z.enum(['critical', 'high', 'medium', 'low', 'unassessed']);
 const evidenceSchema = z.object({ field: z.enum(['location', 'people', 'injuries', 'resources', 'urgency']), quote: z.string().min(1).max(2000) }).strict();
+// Includes ISO 639 two/three-letter codes and optional written script, e.g. mr-Latn.
+export const sourceLanguagesSchema = z.array(z.string().regex(/^(?:unknown|[a-z]{2,3}(?:-[A-Z][a-z]{3})?)$/)).min(1).max(16);
 export const EXTRACTION_SCHEMA = z.object({
-  languages: z.array(z.enum(['hi', 'bn', 'en', 'unknown'])).min(1).max(4),
+  languages: sourceLanguagesSchema,
   location: z.string().min(1).max(500).nullable(),
   people: z.number().int().min(0).max(1_000_000).nullable(),
   peopleText: z.string().min(1).max(500).nullable(),

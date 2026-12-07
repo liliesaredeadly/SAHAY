@@ -12,6 +12,13 @@ function incident(id: string, text: string, location: string | null, overrides: 
 }
 
 describe('seven-stage intelligence', () => {
+  it('recognizes romanized Marathi and keeps unvalidated triage and ambiguous places with a reviewer',async()=>{
+    const text='Maharashtra, madat havi';
+    const result=await runIntelligence({text},provider(extraction({languages:['mr-Latn'],reportedLocation:'Maharashtra',
+      evidence:[ev('reportedLocation','Maharashtra')]})));
+    expect(result).toMatchObject({languages:['mr-Latn'],severity:null,needs:[],reportedLocation:null,readingRegion:'MH'});
+    expect(result.flags).toContain('source_language_requires_review');
+  });
   it('orders resource suggestions by supported need urgency rather than source order or confidence',async()=>{
     const text='Need food and drinking water. People trapped with water rising now.';
     const result=await runIntelligence({text},provider(extraction({needs:[{domain:'food_water',confidence:.9,evidence:[ev('need','Need food and drinking water')]},{domain:'rescue_evacuation',confidence:.2,evidence:[ev('need','People trapped with water rising now')]}]})));

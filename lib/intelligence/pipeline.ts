@@ -6,6 +6,7 @@ import { intelligenceExtractionSchema, INTELLIGENCE_JSON_SCHEMA } from '../valid
 import { INTELLIGENCE_PROMPTS, INTELLIGENCE_VERSIONS } from '../ai/prompts';
 import { classifyDisaster, domainsFor, hasCurrentRequest, HISTORICAL, NEED_TITLES, overallSeverity, RESOURCE_TYPES, urgencyFor } from './policies';
 import type { ClassifiedNeed, IntelligenceInput, IntelligenceResult, IntelligenceTrace } from './types';
+import {regionInPlace} from '../languages/regions';
 
 const STAGES = Object.keys(INTELLIGENCE_VERSIONS) as IntelligenceTrace['stage'][];
 function manual(flag: string, modelAttempted = false): IntelligenceResult {
@@ -30,6 +31,25 @@ export async function runIntelligence(input: IntelligenceInput, provider: AIProv
   const parsed = intelligenceExtractionSchema.safeParse(response.data);
   if (!parsed.success) return manual('invalid_model_output', true);
   const model = parsed.data;
+  if (model.languages.some(tag => !['hi','bn','en'].includes(tag.split('-')[0]))) {
+    // Negation and urgency rules are calibrated for the original three languages.
+    // A familiar English word in a mixed report must not establish an emergency.
+    const result = manual('source_language_requires_review', true);
+    result.languages = model.languages;
+    result.normalizedText = [text, transcript].filter(Boolean).join('\n') || null;
+    result.reportedLocation = formLocation && !INJECTION_PATTERN.test(formLocation) ? formLocation : null;
+    if (!formLocation && model.reportedLocation && !flags.has('possible_prompt_injection')) {
+      const place = model.reportedLocation;
+      const grounded = model.evidence.some(item => canonicalField(item.field) === 'reportedLocation' &&
+        item.atSeconds === null && item.quote.includes(place) &&
+        (item.source === 'text' ? text : item.source === 'transcript' ? transcript : '').includes(item.quote));
+      if (grounded) result.readingRegion = regionInPlace(place);
+    }
+    result.explanation = 'A language reviewer must assess the original wording and urgency.';
+    result.flags = [...new Set([...result.flags, ...flags])];
+    result.trace[0].reason = 'Language labels received. Automated triage is withheld pending language review.';
+    return result;
+  }
   const sourceFor = (item: Evidence) => item.source === 'text' ? text : item.source === 'transcript' ? transcript : '';
   const ground = (item: Evidence): Evidence | null => {
     const field = canonicalField(item.field);

@@ -6,8 +6,9 @@ import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {processAttachment} from './media-processing';
 import {runIntelligence,duplicateCandidates} from '../lib/intelligence/pipeline';
+import {translateReport, TRANSLATION_VERSION} from '../lib/ai/translate';
 import {createTranscriber} from '../lib/ai/transcribe';
-import {mapIncident} from './incident-mapper';
+import {incidentSelection, mapIncident} from './incident-mapper';
 import {maskPii} from '../packages/core/src/pipeline';
 
 export interface ClaimedJob {id:string;report_id:string;attempts:number;retry_count?:number;worker_id:string;report:Record<string,any>;media:Record<string,any>[];}
@@ -157,12 +158,21 @@ export async function processJob(db:SupabaseClient,job:ClaimedJob,provider:AIPro
   output.needs=output.needs.map(need=>({...need,evidence:need.evidence.map(transcriptSource)}));
   output.flags=[...new Set([...output.flags,...mediaFlags])];
   if(output.reportedLocation&&provider.configured){
-   const {data:candidates,error}=await db.from('incidents').select('*,original_reports(*,media_assets(*)),humanitarian_needs(*)').eq('status','active').gte('created_at',new Date(Date.now()-30*60*1000).toISOString()).limit(100);
+   const {data:candidates,error}=await db.from('incidents').select(incidentSelection).eq('status','active').gte('created_at',new Date(Date.now()-30*60*1000).toISOString()).limit(100);
    if(!error){const current=mapIncident({id:job.report.incident_id,created_at:job.report.created_at,status:'active',verification_status:'needs_verification',original_reports:[{...job.report,media_assets:acceptedMedia}],...sqlResult(output)});output.duplicateCandidateIds=duplicateCandidates(current,(candidates??[]).map(mapIncident));}
    else output.flags=[...new Set([...output.flags,'duplicate_check_unavailable'])];
   }
   await requireClaim();
-  const {error:finishError}=await db.rpc('finish_processing_job',{p_job_id:job.id,p_attempt:job.attempts,p_result:sqlResult(output),p_error:null});
+  const readingTranscripts = acceptedMedia.flatMap(asset => typeof asset.transcript === 'string' ? [asset.transcript] : []);
+  const translations = await translateReport(job.report.original_text ?? '', readingTranscripts, {
+   region: job.report.language_region ?? output.readingRegion, regionalLanguage: job.report.regional_language,
+  }, job.report.reported_location ?? output.reportedLocation, meteredProvider);
+  await requireClaim();
+  if ((job.report.original_text || readingTranscripts.length) && Object.values(translations.texts).some(text => text === null)) {
+   mediaFlags.add('translation_requires_review');
+  }
+  output.flags = [...new Set([...output.flags, ...mediaFlags])];
+  const {error:finishError}=await db.rpc('finish_processing_job',{p_job_id:job.id,p_attempt:job.attempts,p_result:{...sqlResult(output),translations,translation_version:TRANSLATION_VERSION},p_error:null});
   if(finishError)throw new TransientWorkError('Analysis state temporarily unavailable.');
  }catch(error){
   if(!fenced){if(transient(error))await retry();else if(await guard())await db.rpc('finish_processing_job',{p_job_id:job.id,p_attempt:job.attempts,p_result:null,p_error:'Processing could not complete. Manual review remains available; retry when the worker is available.'});}

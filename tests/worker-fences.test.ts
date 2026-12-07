@@ -29,6 +29,17 @@ function fixture(){
 }
 async function processed(audio=false){const path=join(directory,crypto.randomUUID()+'.mp4');await writeFile(path,'clip');const audioPath=audio?join(directory,crypto.randomUUID()+'.wav'):null;if(audioPath)await writeFile(audioPath,'fixture');return {path,mime:'video/mp4',bytes:4,durationSeconds:1,frames:[{dataUrl:'data:image/jpeg;base64,AAAA',atSeconds:.125}],audioPath};}
 describe('Supabase background job boundaries',()=>{
+ it('translates into the selected regional language and finishes with the original triage intact',async()=>{
+  const f=fixture();
+  f.job.media=[];
+  f.job.report.language_region='MH';
+  f.provider.generate.mockResolvedValueOnce({data:modelData,model:'fixture',latencyMs:1})
+    .mockResolvedValueOnce({data:{en:'Help',hi:'मदद',mr:'मदत'},model:'fixture',latencyMs:1});
+  await processJob(f.db as never,f.job,f.provider);
+  const saved=f.rpc.mock.calls.find(([name])=>name==='finish_processing_job')?.[1]?.p_result as any;
+  expect(saved).toMatchObject({severity:null,normalized_text:'Help',translations:{region:'MH',regionalLanguage:'mr',texts:{en:'Help',hi:'मदद',mr:'मदत'}}});
+  expect(f.rpc.mock.calls.filter(([name])=>name==='reserve_ai_call')).toHaveLength(2);
+ });
  it('does no AI or media work after a claim is fenced',async()=>{const provider={name:'fake',model:'test',configured:true,supportsVideo:true,generate:vi.fn()};const db={rpc:vi.fn(async()=>({data:false,error:null}))};await processJob(db as never,{id:crypto.randomUUID(),report_id:crypto.randomUUID(),attempts:1,worker_id:'test',report:{original_text:'help'},media:[]} as never,provider as never);expect(provider.generate).not.toHaveBeenCalled();expect(db.rpc).toHaveBeenCalledWith('heartbeat_processing_job',expect.any(Object));expect(db.rpc).not.toHaveBeenCalledWith('finish_processing_job',expect.anything());});
  it('persists a manual-review fallback without inventing facts when AI is unset',async()=>{const db={rpc:vi.fn(async(name:string)=>({data:name==='heartbeat_processing_job'?true:{},error:null})),from:vi.fn()};const provider={name:'meta',model:'test',configured:false,supportsVideo:true,generate:vi.fn()};await processJob(db as never,{id:crypto.randomUUID(),report_id:crypto.randomUUID(),attempts:1,worker_id:'test',report:{original_text:'help',reported_location:null},media:[]} as never,provider as never);expect(provider.generate).not.toHaveBeenCalled();const call=db.rpc.mock.calls.find(c=>c[0]==='finish_processing_job') as unknown as [string,{p_result:any}];expect(call[1].p_result.reported_location).toBeNull();expect(call[1].p_result.affected_people).toBeNull();expect(call[1].p_result.flags).toContain('ai_unconfigured');});
 });
@@ -86,7 +97,7 @@ describe('processed media survives independent AI failures',()=>{
   const f=fixture();f.provider.name='llama';vi.stubEnv('LLAMA_API_KEY','fixture-key');vi.mocked(processAttachment).mockResolvedValue(await processed(true));
   vi.mocked(createTranscriber).mockReturnValue({transcribe:vi.fn(async()=>({status:'unavailable' as const,transcript:null,segments:[],durationSeconds:null,flags:['transcription_unsupported_provider']}))});
   await processJob(f.db as never,f.job,f.provider);
-  expect(f.rpc.mock.calls.filter(([name])=>name==='reserve_ai_call')).toHaveLength(1);
+  expect(f.rpc.mock.calls.filter(([name])=>name==='reserve_ai_call')).toHaveLength(2); // extraction and translation only
  });
  it('preserves exact visual source IDs and actual media duration in model input and stored evidence',async()=>{
   const f=fixture();vi.mocked(processAttachment).mockResolvedValue(await processed());

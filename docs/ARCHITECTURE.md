@@ -26,6 +26,8 @@ flowchart TD
   Dedupe --> Plan[Resource suggestions]
   Plan --> Audit[Grounding auditor]
   Audit --> DB
+  Audit --> Readings[Worker translates masked text and available transcripts]
+  Readings --> DB
   DB --> Realtime[Supabase Realtime]
   Realtime --> Queue[Stable priority feed + arrival buffer]
   Queue --> Review[Human Confirm / Edit / Reject / Verify]
@@ -35,6 +37,8 @@ flowchart TD
 ```
 
 ## Independent dimensions
+
+Translation is a separate reading aid. Its versioned prompt and validation live in `lib/ai/translate.ts`. Source routing in `lib/languages/regions.ts` uses the explicit regional preference or an unambiguous reported state. A separate Meta call generates all distinct target languages for each chunk. The worker checks output keys, preserved numeric literals and privacy masks, and obvious script mismatches. The fenced assessment transaction stores the readings with the individual original report. The operator opens them on demand through a report-scoped, RLS-protected endpoint. Translations never feed the priority or deduplication policies.
 
 Disaster describes what happened. Need domains describe what assistance is requested. Each need has U0 immediate danger, U1 critical, U2 urgent, U3 moderate or U4 low; incident severity is separately S0 extreme through S4 low. Missing information remains null. Confidence expresses uncertainty and never silently reduces danger priority.
 

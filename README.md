@@ -58,6 +58,16 @@ Direct resumable uploads keep large media out of Vercel request bodies. The sepa
 
 See [the workflow architecture](docs/ARCHITECTURE.md), [implementation plan](docs/superpowers/plans/2026-12-07-next-supabase.md), and version-controlled migrations for the complete structure. The older `apps/` implementation remains a tested reference and supplies reusable provider/media modules; root Next.js is the primary app.
 
+## Reading reports across languages
+
+Intake accepts Indian-language text in native scripts, Roman letters and mixed-language messages. The extractor can identify two- and three-letter language codes and optional script tags. Uncertain input goes to a human reviewer. Coverage and accuracy vary by language and dialect. The existing urgency rules cover English, Hindi and Bengali. Reports identified in other languages require a human urgency assessment.
+
+Each source has **Read translations** in the review desk. The worker requests English, Hindi and a regional reading in the same call for a short report. Longer reports use bounded chunks. Captions and available transcripts are translated, with the original evidence kept alongside them. Each call shares the worker’s rate limit and budget. A missing or failed translation stays unavailable.
+
+All 28 states and eight union territories have editable reading defaults. West Bengal defaults to Bengali, Maharashtra to Marathi and Tamil Nadu to Tamil. At intake, select a state or override the regional reading language. A bulk selection applies to the whole batch. Without a selection, a clearly reported state can supply the default. An unknown state leaves the third language open. If Hindi or English is the local choice, its existing reading carries the regional label. These defaults are product choices for a multilingual population. [Indian government overview of linguistic minorities](https://sansad.in/getFile/annex/269/AU132_H0oMbi.pdf?source=pqars)
+
+Apply migration 003 and run the Meta-enabled worker for new live reports. Older reports have no generated translations until reprocessed. The synthetic demo includes handwritten examples in **Water rising near school** and **Blocked road**. Newly entered demo text stays local and makes no model calls.
+
 ## Testing
 
 ```sh

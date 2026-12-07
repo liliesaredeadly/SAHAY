@@ -1,9 +1,10 @@
 import { z } from 'zod';
+import {sourceLanguagesSchema} from '../../packages/core/src/schema';
 import { NEED_DOMAINS } from '../../types/domain';
 
 export const evidenceSchema = z.object({ field: z.string().min(1).max(80), quote: z.string().min(1).max(4000), source: z.enum(['text','transcript','image','video']), atSeconds: z.number().nullable() }).strict();
 export const intelligenceExtractionSchema = z.object({
-  languages: z.array(z.enum(['hi','bn','en','unknown'])).min(1).max(4),
+  languages: sourceLanguagesSchema,
   reportedLocation: z.string().min(1).max(500).nullable(),
   affectedPeople: z.number().int().min(0).max(1_000_000).nullable(),
   peopleText: z.string().min(1).max(500).nullable(),

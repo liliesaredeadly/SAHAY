@@ -48,6 +48,22 @@ describe('Supabase transactional and role boundary',()=>{
   });
   afterAll(async()=>{await db?.close();});
 
+  it('retains regional preferences across replay and commits translations only for the fenced report', async () => {
+    const key=crypto.randomUUID(), row=await rpc('submit_localized_report',['मदत हवी',null,'web',key,'MH','mr']);
+    await rpc('submit_localized_report',['Retry',null,'web',key,'WB','bn']);
+    await asUser('','service_role');
+    const job=await rpc('claim_processing_job',['worker-locales']);
+    expect(job.report).toMatchObject({language_region:'MH',regional_language:'mr'});
+    const translations={region:'MH',regionalLanguage:'mr',provenance:'machine',texts:{en:'Need help',hi:'मदद चाहिए',mr:'मदत हवी'}};
+    expect(await aiResult({...job,attempts:job.attempts+1},{translations})).toMatchObject({applied:false});
+    await aiResult(job,{translations});
+    await asUser(owner);
+    expect((await db.query<any>('SELECT original_text,translations FROM original_reports WHERE id=$1',[row.report_id])).rows[0])
+      .toEqual({original_text:'मदत हवी',translations});
+    await asUser(other);
+    expect((await db.query('SELECT id FROM original_reports WHERE id=$1',[row.report_id])).rows).toHaveLength(0);
+  });
+
   it('ignores signup role metadata and denies direct self-promotion',async()=>{
     expect((await db.query<any>('SELECT role FROM profiles WHERE id=$1',[owner])).rows[0].role).toBe('field_viewer');
     await expect(db.query("UPDATE profiles SET role='administrator' WHERE id=$1",[owner])).rejects.toThrow(/permission denied/);
