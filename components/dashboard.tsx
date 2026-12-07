@@ -119,8 +119,9 @@ export function Dashboard({onIntake}: {onIntake?: (mode: 'text' | 'media') => vo
 
   return <div className={styles.dashboard}>
     <header className={styles.masthead}>
-      <div><span className={styles.date}><CalendarDays aria-hidden="true"/>{formatDate()}</span><h1>Incident feed</h1></div>
-      <div className={styles.actions}>
+      <span className={styles.date}><CalendarDays aria-hidden="true"/>{formatDate()}</span>
+      <h1>Incident feed</h1>
+      <div className={styles.actions} role="group" aria-label="Feed actions">
         {onIntake ? <>
           <button type="button" className={styles.newReport} onClick={() => onIntake('text')}><Plus/>New report</button>
           <button type="button" className={styles.addMedia} onClick={() => onIntake('media')}><Video/>Add media</button>
@@ -128,6 +129,10 @@ export function Dashboard({onIntake}: {onIntake?: (mode: 'text' | 'media') => vo
           <Link className={styles.newReport} href="/intake"><Plus/>New report</Link>
           <Link className={styles.addMedia} href="/intake?mode=media"><Video/>Add media</Link>
         </>}
+        <button type="button" className={styles.focus} disabled={!visible.length || loading} onClick={() => {
+          setSelectedId(position >= 0 && selected ? selected.id : visible[0].id);
+          setOverlay('focus');
+        }}><Focus aria-hidden="true"/>Focus view</button>
       </div>
     </header>
     <div className={styles.toolbar}>
@@ -147,10 +152,6 @@ export function Dashboard({onIntake}: {onIntake?: (mode: 'text' | 'media') => vo
       <section className={styles.stream} aria-label="Incident feed">
         <div className={styles.resultLine}><span role="status">{loading ? 'Loading reports…' : visible.length + (visible.length === 1 ? ' incident in view' : ' incidents in view')}</span>
           {(filter !== 'all' || query || domain) && <button type="button" onClick={resetFilters}>Clear filters</button>}
-          <button type="button" className={styles.focus} disabled={!visible.length || loading} onClick={() => {
-            setSelectedId(position >= 0 && selected ? selected.id : visible[0].id);
-            setOverlay('focus');
-          }}><Focus aria-hidden="true"/>Focus view</button>
         </div>
         {(workspace.stats?.unassessed ?? 0) > unassessed && filter !== 'unassessed' &&
           <button type="button" className="arrival-button" onClick={() => chooseFilter('unassessed')}><Inbox aria-hidden="true"/>{workspace.stats?.unassessed ?? unassessed} awaiting severity assessment</button>}

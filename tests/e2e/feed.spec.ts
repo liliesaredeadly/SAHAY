@@ -4,6 +4,13 @@ test('focus reader follows the filtered queue and returns to its launcher', asyn
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/demo');
+  const actions = page.getByRole('group', {name: 'Feed actions'}).getByRole('button');
+  await expect(actions).toHaveText(['New report', 'Add media', 'Focus view']);
+  await actions.first().focus();
+  await page.keyboard.press('Tab');
+  await expect(actions.nth(1)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(actions.last()).toBeFocused();
   const filter = page.getByRole('group', {name: 'Incident filters'});
   await filter.getByRole('button', {name: 'Critical', exact: true}).click();
   const launch = page.getByRole('button', {name: 'Focus view', exact: true});
@@ -53,7 +60,20 @@ test('compact screen supports reduced motion and all navigation controls', async
   await page.setViewportSize({width: 320, height: 720});
   await page.emulateMedia({reducedMotion: 'reduce'});
   await page.goto('/demo');
-  await expect(page.getByRole('heading', {name: 'Incident feed'})).toBeVisible();
+  const heading = page.getByRole('heading', {name: 'Incident feed'});
+  await expect(heading).toBeVisible();
+  const headingBottom = await heading.evaluate(el => el.getBoundingClientRect().bottom);
+  const buttons = page.getByRole('group', {name: 'Feed actions'}).getByRole('button');
+  const boxes = await buttons.evaluateAll(elements => elements.map(el => el.getBoundingClientRect().toJSON()));
+  expect(boxes).toHaveLength(3);
+  for (const box of boxes) {
+    expect(box.top).toBeGreaterThanOrEqual(headingBottom);
+    expect(box.top).toBeCloseTo(boxes[0].top);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
+  expect(boxes[0].right).toBeLessThanOrEqual(boxes[1].left);
+  expect(boxes[1].right).toBeLessThanOrEqual(boxes[2].left);
+  expect(boxes[2].right).toBeLessThanOrEqual(320);
   const overflows = () => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(await overflows()).toBe(false);
   const nav = page.getByRole('navigation', {name: 'Mobile workspace navigation'});
