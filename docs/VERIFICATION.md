@@ -4,16 +4,17 @@ Verified on Windows with Node 22.14.0. All data and media used in tests are synt
 
 ## Application and build
 
-- Strict TypeScript check passed.
+- Strict TypeScript check passed. Route types are generated before tsc for fresh checkouts.
+- Development-only debugging is allowed by CSP; production excludes eval. Both policy branches have regression tests.
 - Next.js 16.5 production Webpack build passed; protected routes render dynamically.
 - The public synthetic preview is `/demo`; operational routes redirect to `/setup` without Supabase configuration.
 - All **six desktop and Pixel 7 Chrome tests passed** after the final build. They cover rendering, accessible chart expansion, no horizontal overflow, one-need resolution leaving another need open, setup redirects, disabled unconfigured login, and secret-free health/configuration responses.
-- Desktop and mobile screenshots were inspected locally.
+- Desktop and mobile screenshots were inspected locally. The same six browser checks also passed against the development server after allowing for cold compilation.
 - Production dependency audit found zero known vulnerabilities at verification time.
 
 ## Automated safeguards
 
-The final complete Vitest run passed **312 tests across 31 files**. The final production build also passed after the dashboard overview and urgency-ordered resource suggestions were added.
+The final complete Vitest run passed **314 tests across 32 files**. The final production build also passed after the dashboard overview and urgency-ordered resource suggestions were added.
 
 Coverage includes exact source grounding, multilingual/mixed-language fixtures, null unknowns, malformed model responses, prompt injection, independent urgency/severity, visual provenance, conservative duplicate detection, private media, real synthetic FFmpeg processing, ASR format boundaries, durable retries, stale-worker fencing, call budgets, bulk idempotency, role boundaries, source immutability and independent resolution.
 

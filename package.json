@@ -17,7 +17,7 @@
     "worker": "tsx services/worker.ts",
     "start": "next start --hostname 0.0.0.0",
     "build": "next build --webpack",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
