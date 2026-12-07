@@ -1,0 +1,2 @@
+import { defineConfig } from 'vitest/config';
+export default defineConfig({esbuild:{jsx:'automatic'},resolve:{alias:{'server-only':new URL('./tests/server-only.ts',import.meta.url).pathname.replace(/^\/([A-Z]:)/,'$1')}},test:{include:['packages/**/*.test.ts','apps/**/*.test.ts','apps/**/*.test.tsx','components/**/*.test.tsx','hooks/**/*.test.ts','tests/**/*.test.ts'],testTimeout:30000,hookTimeout:30000,pool:'forks',maxWorkers:2}});

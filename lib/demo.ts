@@ -1,0 +1,15 @@
+import type {Incident,Profile,NeedDomain,Urgency,Severity} from '../types/domain';
+export const demoProfile:Profile={id:'demo-operator',displayName:'Demo operator',role:'operator'};
+const now='2026-12-07T17:30:00.000Z';
+function incident(index:number,text:string,location:string|null,severity:Severity|null,needs:Array<[NeedDomain,Urgency,string]>,verified=false):Incident{
+ const id=`00000000-0000-4000-8000-${String(index).padStart(12,'0')}`;
+ return {id,title:['Water rising near school','Drinking water request','Medical assistance requested','Blocked road','Location needed','Shelter assistance'][index-1],disasterDomain:index===4?'infrastructure':'flood',severity,verificationStatus:verified?'confirmed':'needs_verification',status:'active',reportedLocation:location,locationVerified:verified,latitude:verified?22.594: null,longitude:verified?88.365:null,affectedPeople:index===1?8:null,injuries:index===3?'One person reportedly bleeding':null,confidence:index===5?0.28:0.84,explanation:index===1?'Synthetic fixture: source reports people trapped with rising water. Immediate human review required.':'Synthetic fixture: priority reflects the stated request. Verify before action.',flags:location?['synthetic_fixture']:['synthetic_fixture','location_missing'],needs:needs.map(([domain,urgency,title],n)=>({id:`demo-need-${index}-${n}`,incidentId:id,domain,urgency,title,confidence:0.84,explanation:`Synthetic source request: ${title}`,evidence:[{field:domain,quote:text,source:'text',atSeconds:null}],status:'OPEN',version:1,updatedAt:now,resolutionNotes:null})),reports:[{id:`demo-report-${index}`,incidentId:id,originalText:text,reportedLocation:location,createdAt:now,channel:'simulation',processingStatus:'ready',language:index===1?['hi','en']:index===2?['bn-Latn']:['en'],normalizedText:null,media:[],error:null}],suggestions:needs.map(([domain,urgency,title],n)=>({id:`demo-suggestion-${index}-${n}`,needDomain:domain,urgency,resource:title,rationale:'Demonstration guidance only. Team availability is unknown; operator approval required.'})),evidence:[{field:'request',quote:text,source:'text',atSeconds:null}],duplicateCandidateIds:[],createdAt:new Date(Date.parse(now)-index*120000).toISOString(),updatedAt:now,version:1};
+}
+export const demoIncidents:Incident[]=[
+ incident(1,'School ke paas 8 log phanse hain, paani badh raha hai. Boat chahiye.','Bally school, Howrah','S0',[['rescue_evacuation','U0','Rescue support'],['life_safety','U0','Immediate safety assessment']]),
+ incident(2,'Amader khabar aar drinking water dorkar, Salt Lake shelter.','Salt Lake shelter','S2',[['food_water','U2','Food and drinking water']],true),
+ incident(3,'One person bleeding near the market. Medical help needed.','Bally market','S1',[['medical','U1','Medical assistance']]),
+ incident(4,'Tree has blocked the road near Lake Town crossing.','Lake Town crossing','S3',[['utilities','U3','Access restoration assessment']]),
+ incident(5,'help pls water everywhere 😭',null,null,[]),
+ incident(6,'Need temporary shelter near the community hall in Dum Dum.','Dum Dum community hall','S2',[['shelter','U2','Temporary shelter']]),
+];

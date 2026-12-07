@@ -1,0 +1,33 @@
+# Local verification
+
+Verified on Windows with Node 22.14.0. All data and media used in tests are synthetic.
+
+## Application and build
+
+- Strict TypeScript check passed.
+- Next.js 16.5 production Webpack build passed; protected routes render dynamically.
+- The public synthetic preview is `/demo`; operational routes redirect to `/setup` without Supabase configuration.
+- All **six desktop and Pixel 7 Chrome tests passed** after the final build. They cover rendering, accessible chart expansion, no horizontal overflow, one-need resolution leaving another need open, setup redirects, disabled unconfigured login, and secret-free health/configuration responses.
+- Desktop and mobile screenshots were inspected locally.
+- Production dependency audit found zero known vulnerabilities at verification time.
+
+## Automated safeguards
+
+The final complete Vitest run passed **312 tests across 31 files**. The final production build also passed after the dashboard overview and urgency-ordered resource suggestions were added.
+
+Coverage includes exact source grounding, multilingual/mixed-language fixtures, null unknowns, malformed model responses, prompt injection, independent urgency/severity, visual provenance, conservative duplicate detection, private media, real synthetic FFmpeg processing, ASR format boundaries, durable retries, stale-worker fencing, call budgets, bulk idempotency, role boundaries, source immutability and independent resolution.
+
+PGlite executes both versioned PostgreSQL migrations. Database tests include 100-message bulk acceptance and exact replay without duplicate rows/jobs/rate usage, private buckets and policies, denial of role escalation, direct-RPC PII masking, canonical-source lifecycle protection, need-based queue ranking, audit records, publication setup and all-needs resolution.
+
+The evaluation CLI explicitly declined to run without a key and wrote no fabricated metrics.
+
+## Pending hosted integration
+
+- Actual Supabase project, Auth email delivery, sign-in/recovery, Storage resumable upload, signed playback and Realtime transport.
+- Authenticated Meta model/transcription calls and account/model entitlement.
+- Measured model benchmark. The Trust panel remains **Not evaluated yet** until `npm run evaluate` succeeds; safeguard tests do not establish model accuracy or zero hallucinations.
+- Hosted worker operation and deployment of the supplied Docker image (not locally built).
+- Orphan reconciliation after ambiguous storage/database outages. The worker preserves potentially referenced playback rather than deleting it after an inconclusive reconciliation.
+- Public GitHub publication and hosted URL. The connector can modify existing repositories but exposes no new-repository creation action; the browser publishing check encountered a different signed-in account and a 2FA verification screen. No repository was created under that account.
+
+The user chose to configure Meta and Supabase later. No live credentials were fabricated, exposed, committed or used in tests. No paid infrastructure was provisioned. Full Hindi/Bengali interface translation and timed night replay remain optional unfinished enhancements.

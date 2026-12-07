@@ -1,0 +1,10 @@
+import 'dotenv/config';
+import { loadConfig } from '../../api/src/config';
+import { createStore } from '../../api/src/store';
+import { createStorage } from '../../api/src/storage';
+import { startWorker } from './worker';
+const config=await loadConfig(),store=await createStore({dataDir:config.dataDir,databaseUrl:config.databaseUrl}),storage=createStorage({dataDir:config.dataDir,s3:config.s3});
+const worker=await startWorker({store,storage,config});
+console.log('Sahay worker ready · '+(config.redisUrl?'Redis':'durable database')+' delivery');
+const keepAlive=setInterval(()=>{},60000);
+for(const signal of ['SIGINT','SIGTERM'] as const)process.once(signal,async()=>{clearInterval(keepAlive);await worker.close();await store.close();process.exit(0);});

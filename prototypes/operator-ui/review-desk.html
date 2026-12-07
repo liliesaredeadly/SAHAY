@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>SAHAY — Review desk prototype</title>
+  <style>
+    :root{--bg:#121718;--surface:#1a2021;--raised:#22292a;--hover:#293132;--line:#353e3f;--text:#f1f0e7;--muted:#adb8b6;--quiet:#849390;--amber:#e2ba7b;--amber-bg:#30291e;--red:#f29a8c;--red-bg:#332321;--green:#abc6b5;--green-bg:#25302a;--font:Inter,"Segoe UI",Arial,sans-serif;--mono:"Cascadia Code",Consolas,monospace}
+    [hidden]{display:none!important}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 var(--font);letter-spacing:.005em}button,input,select,textarea{font:inherit}button,a,input,select,textarea{-webkit-tap-highlight-color:transparent}button,a{touch-action:manipulation}button{cursor:pointer}button:disabled{cursor:default;opacity:.5}a{color:inherit;text-decoration:none}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex="-1"]:focus-visible{outline:2px solid var(--amber);outline-offset:4px}button{color:var(--text)}svg{display:block;flex:none}button svg{pointer-events:none}.mono{font-family:var(--mono)}.eyebrow{font:10px/1.4 var(--mono);letter-spacing:.13em;text-transform:uppercase;color:var(--muted)}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.skip{position:fixed;top:-70px;left:90px;z-index:30;background:var(--text);color:var(--bg);padding:12px 16px}.skip:focus{top:10px}
+    .shell{min-height:100vh;display:grid;grid-template-columns:76px minmax(0,1fr)}.rail{border-right:1px solid var(--line);display:flex;align-items:center;flex-direction:column;padding:26px 10px 22px;gap:34px;background:#151b1c}.logo{width:38px;height:38px;background:var(--text);color:#182122;display:grid;place-items:center;font:700 25px/1 var(--font);position:relative}.logo:after{content:"+";position:absolute;right:3px;top:0;font-size:12px}.rail-nav{display:flex;flex-direction:column;gap:16px}.rail-link{height:43px;width:43px;display:grid;place-items:center;color:var(--quiet);border:1px solid transparent;border-radius:5px}.rail-link:hover{color:var(--text);background:var(--raised)}.rail-link.current{border-color:var(--line);background:var(--raised);color:var(--amber)}.rail-bottom{margin-top:auto;writing-mode:vertical-rl;color:var(--quiet);font:10px var(--mono);letter-spacing:.14em}.workspace{min-width:0;display:flex;flex-direction:column}.topbar{min-height:79px;padding:17px 32px;display:flex;align-items:center;justify-content:space-between;gap:20px;border-bottom:1px solid var(--line)}.brand{display:flex;align-items:baseline;gap:14px}.brand-word{font-size:22px;font-weight:650;letter-spacing:.18em}.prototype-tag{border:1px solid #58625c;border-radius:3px;color:#c4d1c5;padding:3px 7px;font:10px var(--mono);letter-spacing:.09em}.concepts{display:flex;align-items:center;gap:18px;font-size:12px;color:var(--muted)}.concepts a:hover{color:var(--text)}.concepts .active{color:var(--text);border-bottom:1px solid var(--amber);padding-bottom:5px}.top-sub{font:11px var(--mono);color:var(--quiet);margin-top:3px}.main{padding:30px 32px 26px;max-width:1800px;width:100%;margin:auto}.mission{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-bottom:26px}.mission h1{font-size:30px;line-height:1.2;letter-spacing:-.035em;font-weight:550;margin:8px 0}.mission p{margin:0;color:var(--muted);font-size:13px}.mission-actions{display:flex;align-items:center;gap:9px}.button{min-height:37px;border:1px solid #475152;border-radius:4px;padding:8px 12px;background:var(--raised);display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:12px;font-weight:600;white-space:nowrap}.button:hover{background:var(--hover);border-color:#65716f}.button.subtle{background:transparent;color:var(--muted)}.button.primary{background:var(--text);border-color:var(--text);color:#182122}.button.primary:hover{background:#d7ded6}.button.danger{background:transparent;color:var(--red);border-color:#6f4942}.button.danger:hover{background:var(--red-bg)}.button.text{border-color:transparent;background:transparent;padding:6px;color:var(--muted)}.connection{display:flex;align-items:center;gap:7px;font:10px var(--mono);color:var(--quiet);margin-top:10px;justify-content:flex-end}.connection-dot{width:6px;height:6px;border:1px solid var(--quiet);border-radius:50%}
+    .totals{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:5px;margin-bottom:26px;background:var(--surface);overflow:hidden}.total{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:91px;text-align:left;border:0;border-right:1px solid var(--line);background:transparent;padding:17px 24px;color:var(--text);position:relative}.total:last-child{border-right:0}.total:hover{background:var(--raised)}.total[aria-pressed="true"]{background:var(--raised)}.total[aria-pressed="true"]:after{position:absolute;content:"";bottom:0;left:0;right:0;height:3px;background:var(--amber)}.total-name{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600}.priority-dot{width:7px;height:7px;border-radius:2px;background:var(--quiet)}.priority-dot.critical{background:var(--red)}.priority-dot.high{background:var(--amber)}.priority-dot.medium{background:#b2bba1}.priority-dot.low{background:#9aaeb3}.total small{display:block;font-size:11px;margin-top:5px;color:var(--quiet)}.total-number{font:32px/1 var(--mono);letter-spacing:-.07em}.total[data-priority="critical"] .total-number{color:var(--red)}.total[data-priority="high"] .total-number{color:var(--amber)}
+    .console-grid{display:grid;grid-template-columns:minmax(0,1fr) 388px;align-items:start;gap:22px}.queue,.inspector{border:1px solid var(--line);border-radius:5px;background:var(--surface);min-width:0}.section-heading{padding:19px 20px 17px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px}.section-heading h2{font-size:15px;font-weight:600;letter-spacing:-.01em;margin:0}.heading-info{display:flex;align-items:center;gap:10px}.count-tag{font:11px var(--mono);padding:2px 6px;color:var(--muted);border:1px solid var(--line);border-radius:3px}.queue-subtitle{color:var(--quiet);font-size:11px;margin:3px 0 0}.queue-toolbar{padding:13px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--line)}.search{display:flex;align-items:center;gap:8px;background:#141a1b;border:1px solid var(--line);border-radius:4px;padding:0 10px;flex:1;min-width:160px;color:var(--quiet)}.search:focus-within{border-color:var(--amber)}.search input{width:100%;min-width:0;background:transparent;color:var(--text);padding:8px 0;border:0;outline:none;font-size:12px}.search input::placeholder{color:var(--quiet)}.search input:focus-visible{outline:0}.filter{height:35px;background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:0 8px;color:var(--text);font-size:12px}.rejected-toggle{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);white-space:nowrap}.rejected-toggle input{accent-color:var(--amber)}.arrivals{margin:12px 16px 0;display:flex;width:calc(100% - 32px);background:var(--amber-bg);border:1px solid #6b5636;border-radius:4px;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;color:var(--amber);font-size:12px}.arrivals[hidden]{display:none}.arrivals strong{font-weight:600}.arrivals span{font-size:11px;color:#ccb98f}.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:610px;text-align:left}th{color:var(--quiet);font:9px var(--mono);letter-spacing:.1em;text-transform:uppercase;padding:13px 13px;border-bottom:1px solid var(--line);font-weight:400;white-space:nowrap}td{padding:17px 13px;border-bottom:1px solid #2f3839;vertical-align:top;font-size:12px}th:first-child,td:first-child{padding-left:20px}th:last-child,td:last-child{padding-right:20px}tbody tr:last-child td{border-bottom:0}tbody tr{cursor:pointer}tbody tr:hover{background:#22292a}tbody tr.selected{background:#292b26;box-shadow:inset 3px 0 var(--amber)}tbody tr.rejected{opacity:.65}.report-button{border:0;background:transparent;padding:0;color:var(--text);font:12px var(--mono);letter-spacing:.02em;text-align:left;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:4px}.report-button:hover{text-decoration-color:var(--text)}.report-title{font-weight:550;display:block;color:var(--text);margin-top:6px;max-width:185px;line-height:1.45}.report-meta{display:block;font-size:10px;color:var(--quiet);margin-top:5px}.signal{color:var(--muted);max-width:155px;line-height:1.5}.signal small{display:block;color:var(--quiet);font-size:10px;margin-top:5px}.badge{font-size:10px;font-weight:550;padding:3px 6px;border-radius:3px;border:1px solid #4c5a5b;white-space:nowrap;display:inline-block;line-height:1.3;color:#c0cfcd;background:#253032}.badge.critical{color:var(--red);background:var(--red-bg);border-color:#67413b}.badge.high{color:var(--amber);background:var(--amber-bg);border-color:#665135}.badge.medium{color:#c5cbb5;background:#2a2e25;border-color:#4c5442}.badge.low{color:#b5c6cd;background:#253035;border-color:#43545d}.review-state{color:var(--muted);font-size:11px;white-space:nowrap}.review-state.reviewed{color:var(--green)}.review-state.reviewed:before{content:"✓ ";font-size:12px}.location-state{font-size:10px;color:var(--quiet);margin-top:7px}.queue-bottom{padding:12px 20px;border-top:1px solid var(--line);font:10px/1.6 var(--mono);color:var(--quiet);display:flex;justify-content:space-between;gap:12px}.empty{padding:35px 20px;text-align:center;color:var(--muted)}.empty p{font-size:12px}.empty strong{font-size:14px;color:var(--text);font-weight:500}.queue-note{padding:13px 2px 0;display:flex;align-items:flex-start;gap:8px;font-size:11px;color:var(--quiet)}
+    .inspector .section-heading{padding:18px 20px}.inspector-kicker{color:var(--amber);font:10px var(--mono);letter-spacing:.1em}.inspector-top{display:flex;gap:10px;align-items:center;justify-content:space-between}.inspector-body{padding:20px}.report-id{color:var(--quiet);font:11px var(--mono);letter-spacing:.05em;margin-bottom:9px}.inspector h3{margin:0 0 10px;font-size:22px;line-height:1.3;letter-spacing:-.025em;font-weight:550}.inspector-summary{color:var(--muted);font-size:12px;margin:0 0 18px;line-height:1.7}.metadata{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:11px 0 19px}.metadata .review-state{font-size:11px}.status-strip{font-size:11px;color:#d9c39a;padding:9px 10px;border:1px solid #5c4e35;background:var(--amber-bg);border-radius:3px;margin-bottom:18px}.facts{display:grid;grid-template-columns:1fr 1fr;gap:17px 15px;padding:17px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:0 0 20px}.facts dt{font-size:9px;font-family:var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--quiet);margin-bottom:5px}.facts dd{font-size:12px;margin:0;color:var(--text)}.fact-wide{grid-column:1/-1}.unverified{color:var(--amber)!important}.inspector h4{font:10px var(--mono);color:var(--muted);letter-spacing:.09em;text-transform:uppercase;margin:0 0 10px}.reason-list{margin:0 0 22px;padding-left:16px;color:var(--muted);font-size:12px}.reason-list li{padding-left:2px;margin-bottom:7px}.reason-list li::marker{color:var(--amber)}blockquote{margin:0;padding:13px 14px;background:#141b1c;border-left:2px solid #58635e;color:#dadfd7;font-size:13px;line-height:1.7;border-radius:0 3px 3px 0}.source-meta{font:10px/1.5 var(--mono);color:var(--quiet);margin:8px 0 21px}.review-note{font-size:11px;color:var(--quiet);line-height:1.6;margin:0 0 17px}.inspector-actions{display:grid;grid-template-columns:1fr auto;gap:9px}.inspector-actions .primary{grid-column:1/-1;min-height:40px}.inspector-actions .button{font-size:12px}.rejection-detail{border:1px solid #67413b;border-radius:3px;background:var(--red-bg);padding:12px;color:var(--red);font-size:12px;margin-bottom:17px}.rejection-detail strong{display:block;font-size:11px;margin-bottom:5px}.rejection-detail p{margin:0;color:#e1bbb3}.inspector-empty{padding:40px 20px;color:var(--muted);font-size:13px}.inspector-sticky{position:sticky;top:22px}.footer{padding:17px 32px;border-top:1px solid var(--line);color:var(--quiet);font:10px/1.7 var(--mono);display:flex;justify-content:space-between;gap:16px;margin-top:auto}.footer a{color:var(--muted);text-decoration:underline;text-underline-offset:3px}.footer a:hover{color:var(--text)}
+    dialog{background:var(--surface);color:var(--text);border:1px solid #5c6763;border-radius:6px;max-width:480px;width:calc(100% - 32px);padding:0;box-shadow:0 22px 60px #0008}dialog::backdrop{background:#080c0dba}.dialog-head{padding:21px 23px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:14px}.dialog-head h2{font-size:18px;margin:0;font-weight:550}.dialog-body{padding:21px 23px}.dialog-body p{font-size:12px;color:var(--muted);margin:0 0 18px;line-height:1.7}.field{display:block;font-size:12px;color:var(--muted);margin-bottom:15px}.field input,.field select,.field textarea{display:block;width:100%;background:#141b1c;color:var(--text);border:1px solid #4c5756;border-radius:4px;padding:10px;margin-top:7px}.field textarea{resize:vertical;min-height:85px}.field-row{display:grid;grid-template-columns:1fr 1fr;gap:14px}.field-hint{font-size:11px;color:var(--quiet);margin-top:5px}.dialog-actions{padding:16px 23px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:flex-end;gap:9px}.close-dialog{background:transparent;border:0;padding:5px;color:var(--muted);font-size:20px;line-height:1}.feedback{position:fixed;bottom:25px;left:calc(50% + 38px);transform:translateX(-50%);z-index:40;border:1px solid #68736c;border-radius:4px;background:#2a332e;box-shadow:0 6px 22px #0005;padding:12px 15px;display:flex;align-items:center;gap:17px;max-width:calc(100% - 115px);font-size:12px;color:var(--text)}.feedback[hidden]{display:none}.feedback button{background:transparent;color:var(--amber);font-weight:600;border:0;padding:3px;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}.dialog-warning{color:var(--amber)!important}
+    @media(min-width:1600px){.console-grid{grid-template-columns:minmax(0,1fr) 425px}.main{padding:36px 42px}.mission h1{font-size:34px}.inspector-body{padding:24px}.report-title{max-width:240px}.signal{max-width:220px}td{padding-top:20px;padding-bottom:20px}}
+    @media(max-width:1180px){.console-grid{grid-template-columns:minmax(0,1fr)}.inspector-sticky{position:static}.inspector-body{display:grid;grid-template-columns:1fr 1fr;gap:0 30px}.inspector-overview{grid-column:1}.inspector-evidence{grid-column:2;grid-row:1}.inspector-actions{grid-column:1/-1;display:flex;padding-top:5px}.inspector-actions .primary{flex:1}.inspector h3{font-size:24px}.mission h1{font-size:27px}.total{padding:17px 20px}.total small{font-size:10px}}
+    @media(max-width:760px){.shell{grid-template-columns:54px minmax(0,1fr)}.rail{padding:18px 6px;gap:25px}.logo{width:32px;height:32px;font-size:22px}.rail-link{width:36px;height:38px}.topbar{padding:17px 18px;align-items:flex-start;gap:12px}.brand{display:block}.brand-word{font-size:19px}.prototype-tag{display:inline-block;margin-top:5px;font-size:8px}.top-sub{display:none}.concepts{gap:11px;font-size:10px;flex-wrap:wrap;justify-content:flex-end;max-width:175px}.main{padding:23px 18px}.mission{display:block;margin-bottom:21px}.mission h1{font-size:26px}.mission-actions{margin-top:18px;justify-content:flex-start}.mission p{font-size:12px}.connection{justify-content:flex-start}.totals{grid-template-columns:repeat(2,1fr);margin-bottom:21px}.total{min-height:78px;padding:14px 16px}.total:nth-child(2){border-right:0}.total:nth-child(-n+2){border-bottom:1px solid var(--line)}.total-number{font-size:27px}.total small{font-size:9px}.total-name{font-size:11px}.console-grid{gap:18px}.queue-toolbar{padding:12px}.search{flex-basis:100%}.filter{flex:1}.section-heading{padding:16px}.inspector-body{display:block;padding:18px}.inspector-actions{display:grid}.queue-subtitle{font-size:10px}.queue-bottom{padding:12px;font-size:9px}.arrivals{margin-left:12px;width:calc(100% - 24px)}.arrivals span{display:none}.footer{padding:14px 18px;display:block;font-size:9px}.footer a{display:inline-block;margin-top:7px}.feedback{left:calc(50% + 27px);max-width:calc(100% - 76px);bottom:15px;min-width:240px}.field-row{display:block}.inspector .section-heading{padding:16px 18px}}
+    @media(prefers-reduced-motion:no-preference){button,a{transition:background .14s,border-color .14s,color .14s}}
+
+    :root{--bg:#f3f6f6;--surface:#fff;--raised:#f1f6f5;--hover:#e7efed;--line:#dce4e2;--text:#172f30;--muted:#506768;--quiet:#607575;--amber:#805817;--amber-bg:#fff6e5;--red:#a83a38;--red-bg:#fff0ed;--green:#27644e;--green-bg:#edf6ef;--font:"Segoe UI",Arial,sans-serif}
+    [hidden]{display:none!important}body{font-size:14px;letter-spacing:0}.shell{grid-template-columns:76px minmax(0,1fr)}
+    .rail{background:#123b3b;border-color:#123b3b;padding-top:25px}.logo{background:#eff6f0;color:#123b3b;border-radius:9px}
+    .rail-link{color:#a4bfba}.rail-link:hover,.rail-link.current{background:#28504f;color:#fff;border-color:#426762;border-radius:9px}
+    .rail-bottom{color:#a4bfba}.topbar{background:#fff;padding:18px 34px;min-height:82px}.brand-word{font-size:21px;letter-spacing:.12em}
+    .prototype-tag{color:#496b5d;border-color:#d1e1d8;background:#f2f7f2;border-radius:20px;padding:4px 9px}
+    .top-sub{font-size:9px;letter-spacing:.1em}.concepts{font-size:12px;gap:22px}.concepts .active{color:#176459;border-color:#176459}
+    .main{padding:28px 34px 22px;max-width:1640px;margin:0 auto}.mission{margin-bottom:23px}.mission h1{font-size:33px;font-weight:650;letter-spacing:-.04em;margin-top:7px}
+    .mission p{font-size:13px}.eyebrow{font-size:10px;letter-spacing:.1em}.connection{font-size:9px;letter-spacing:.05em}
+    .button{border-radius:7px;border-color:#cddbd7;background:#fff;font-size:12px;min-height:39px;padding:9px 13px;color:var(--text)}
+    .button:hover{background:#f0f5f3;border-color:#92b2a8}.button.primary{background:#146453;border-color:#146453;color:white}.button.primary:hover{background:#0c5143;border-color:#0c5143}
+    .button.subtle{background:transparent}.button.danger{color:#a43c36;border-color:#e2beb9}.button.danger:hover{background:#fff0ed}
+    button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline-color:#146453}
+    .totals{background:transparent;border:0;gap:14px;border-radius:0;margin-bottom:23px}
+    .total{border:1px solid var(--line)!important;border-radius:10px;min-height:86px;padding:17px 20px;background:#fff;box-shadow:0 2px 3px #183e3503}
+    .total:hover,.total[aria-pressed="true"]{background:#f8fbf9}.total[aria-pressed="true"]:after{left:10px;right:10px;background:#1e6b59;height:2px}
+    .total-name{font-size:12px}.total-number{font:600 29px/1 var(--font);letter-spacing:-.05em}.total small{font-size:11px}.priority-dot.medium{background:#628772}.priority-dot.low{background:#64849a}
+    .console-grid{grid-template-columns:minmax(350px,.94fr) minmax(410px,1.06fr);gap:22px;align-items:start}
+    .queue,.inspector{border-radius:12px;overflow:hidden;box-shadow:0 4px 15px #1b4d3b03}.inspector-sticky{top:18px}
+    .section-heading,.inspector .section-heading{padding:18px 20px;background:white}.section-heading h2{font-size:15px;font-weight:650}
+    .count-tag{border:0;background:#ecf3f0;color:#2d6b56;font-size:10px;padding:3px 7px;border-radius:5px}.queue-subtitle{font-size:11px;margin-top:4px}.inspector-kicker{color:#27725c}
+    .queue-toolbar{padding:13px 16px;gap:8px;background:#fff}.search{background:#f8faf9;border-color:#dce5e1;border-radius:7px}.search input{padding:9px 0}
+    .filter{background:white;border-color:#dce5e1;border-radius:7px;height:36px}.rejected-toggle{font-size:10px}.rejected-toggle input{accent-color:#146453}
+    .arrivals{border-radius:7px;background:#f1f7f3;color:#246147;border-color:#b9d8c8;margin-bottom:0}.arrivals span{color:#477b62}
+    .table-wrap{overflow:auto;max-height:695px;scrollbar-width:thin;scrollbar-color:#bfd0c8 transparent;background:#fbfcfb}
+    table{display:block;width:100%;min-width:0}thead{display:none}tbody{display:grid;gap:11px;padding:15px}tbody tr{display:grid;grid-template-columns:1fr auto;gap:8px 10px;border:1px solid #dce5e0;background:white;border-radius:9px;padding:15px 16px;transition:background .12s}
+    tbody tr:hover{background:#f6faf7;border-color:#b7cdc0}tbody tr.selected{background:#eff7f3;border-color:#5e9d83;box-shadow:inset 3px 0 #297653}
+    td,th,th:first-child,td:first-child,th:last-child,td:last-child{border:0;padding:0}
+    td:nth-child(1){grid-column:1;grid-row:1}td:nth-child(2){grid-column:1/-1;grid-row:2}td:nth-child(3){grid-column:1/-1;grid-row:3}td:nth-child(4){grid-column:2;grid-row:1;text-align:right}
+    .report-button{font:9px var(--mono);color:#586e65}.report-title{font-size:15px;max-width:none;line-height:1.4;margin-top:4px;font-weight:600;letter-spacing:-.01em}
+    .report-meta{margin-top:5px;font-size:10px}.signal{max-width:none;font-size:12px;color:#4e6c5f}.signal small{display:inline;font-size:10px;margin-left:12px;color:#60796d}.review-state{font-size:10px}.location-state{font-size:9px;margin-top:4px}
+    .badge{border-radius:5px;font-size:10px;padding:4px 7px;border-color:#c5d7d0;color:#3d6a5a;background:#f2f7f4}
+    .badge.critical{color:#a33232;background:#fff0ed;border-color:#f0cdc8}.badge.high{color:#815314;background:#fff6e4;border-color:#ecd6ad}
+    .badge.medium{color:#426c52;background:#f0f6ed;border-color:#cddfc5}.badge.low{color:#426c82;background:#eff5f9;border-color:#c9dce7}.badge.unassessed{color:#4d6587;background:#edf2fa;border-color:#cdd9ed}
+    .queue-bottom{font-size:9px;background:#fff}.queue-bottom span:last-child{display:none}.queue-note{font-size:10px;color:#5e766a}
+    .inspector-body{padding:21px 23px;display:block}.inspector h3{font-size:25px;line-height:1.25;font-weight:600;margin-bottom:10px;letter-spacing:-.035em}
+    .inspector-summary{font-size:12px;line-height:1.65;margin-bottom:12px}.report-id{font-size:10px}.metadata{margin:12px 0 15px}
+    .status-strip{color:#79571b;background:#fff7e8;border-color:#ecdfc1;border-radius:7px;padding:10px 12px;margin-bottom:20px;font-size:11px}
+    .source-first{margin:18px 0 0}.source-first h4{color:#2b6a54;margin-bottom:10px}.inspector h4{font-size:10px;letter-spacing:.08em}
+    blockquote{background:#f3f7f4;border-color:#4d9777;color:#254b3b;padding:15px 17px;border-radius:0 7px 7px 0;font-size:14px;line-height:1.8}
+    .source-meta{font-size:9px;color:#60796b;margin:8px 0 19px}.facts{border-color:#e2e9e4;padding:17px 0;gap:17px 22px;margin-bottom:20px}.facts dt{font-size:9px}.facts dd{font-size:13px}.unverified{color:#725414!important}
+    .reason-list{font-size:12px;color:#4a6658;line-height:1.65;margin-bottom:19px}.reason-list li::marker{color:#40755b}.review-note{font-size:10px;line-height:1.65;margin:14px 0}
+    .suggestion-box{background:#f7f9f7;border:1px solid #dde7df;border-radius:8px;padding:13px 14px;margin:18px 0}.suggestion-box h4{font-size:9px;color:#54765d;margin-bottom:6px}.suggestion-box strong{font-size:12px;font-weight:600}.suggestion-box p{font-size:10px;color:#5b7463;margin:5px 0 0}
+    .inspector{display:flex;flex-direction:column;max-height:calc(100vh - 335px);min-height:360px}.inspector>.section-heading{flex:none}.inspector-body{overflow:auto;flex:1;min-height:0;scrollbar-width:thin;scrollbar-color:#bfd0c8 transparent}
+    .inspector-actions{display:flex;gap:8px;padding:14px 20px;border-top:1px solid #e2e9e4;flex-wrap:wrap;flex:none;background:#fff}.inspector-actions .primary{flex:1;min-height:43px}.inspector-actions .button{font-size:12px}.inspector-actions .danger{margin-left:auto}
+    .footer{background:#f3f6f6;padding:15px 34px;color:#607368;font-size:9px;border-color:#dce4de}.footer a{color:#317054}
+    dialog{background:white;border-color:#bfcec4;border-radius:12px;box-shadow:0 24px 90px #123b3b26}dialog::backdrop{background:#132e3860}
+    .dialog-head,.dialog-actions{border-color:#e1e8e2}.field input,.field select,.field textarea{background:#fbfcfb;color:#183e2e;border-color:#c9d8cd;border-radius:6px}
+    .feedback{background:#183f32;color:white;border-color:#47765a;border-radius:8px;box-shadow:0 6px 26px #143d2c22}.feedback button{color:#cfe8b2}.rejection-detail{background:#fff2ef;border-color:#efcdc5;color:#93382c}.rejection-detail p{color:#755145}
+    .intake-info{background:#f2f6f3;padding:12px;border-radius:6px;margin-top:12px!important;font-size:11px!important}
+    @media(min-width:1600px){.console-grid{grid-template-columns:minmax(380px,.9fr) minmax(480px,1.1fr)}.main{padding:32px 45px}.report-title{max-width:none}.signal{max-width:none}.inspector-body{padding:25px 28px}}
+    @media(max-width:1100px){.console-grid{grid-template-columns:minmax(310px,.95fr) minmax(350px,1.05fr);gap:16px}.main{padding:24px}.topbar{padding:17px 24px}.inspector-body{padding:18px}.inspector-overview,.inspector-evidence{grid-column:auto;grid-row:auto}.total{padding:14px;min-height:80px}.total small{font-size:10px}.queue-toolbar .search{flex-basis:100%}.mission-actions{gap:6px}.mission-actions .button{padding:9px}.mission h1{font-size:30px}.mission p{max-width:340px}}
+    @media(max-width:850px){.console-grid{grid-template-columns:1fr}.inspector-sticky{position:static}.inspector{max-height:none;min-height:0}.inspector-body{overflow:visible}.table-wrap{max-height:495px}.totals{gap:9px}.mission{align-items:flex-start}.mission-actions{flex-wrap:wrap;justify-content:flex-end}.mission-actions .subtle{display:none}.mission p{max-width:260px}.concepts{gap:12px}.inspector-body{padding:22px}.main{padding:22px}.topbar{padding:17px 22px}}
+    @media(max-width:600px){.shell{grid-template-columns:1fr}.rail{display:none}.topbar{padding:15px 18px}.top-sub{display:none}.brand{display:block}.brand-word{font-size:18px}.prototype-tag{font-size:8px;margin-top:5px}.concepts{font-size:10px;gap:9px;max-width:175px}.main{padding:22px 16px}.mission{display:block}.mission h1{font-size:31px}.mission p{max-width:none;font-size:12px}.mission-actions{justify-content:flex-start;margin-top:16px}.connection{justify-content:flex-start}.totals{grid-template-columns:repeat(2,1fr);gap:9px}.total{min-height:78px;padding:14px 15px}.total small{font-size:10px}.total-number{font-size:27px}tbody{padding:12px;gap:10px}tbody tr{padding:14px}.report-title{font-size:14px}.review-state{font-size:9px}.section-heading{padding:16px}.inspector-body{padding:19px}.inspector h3{font-size:24px}.footer{padding:14px 16px;font-size:9px}.feedback{left:50%;max-width:calc(100% - 30px)}.inspector-actions{position:static}.signal small{margin-left:7px}}
+
+  </style>
+</head>
+<body>
+  <a href="#queue" class="skip">Skip to report queue</a>
+  <div class="shell">
+    <aside class="rail" aria-label="Primary navigation">
+      <a class="logo" href="index.html" aria-label="SAHAY concept comparison">S</a>
+      <nav class="rail-nav">
+        <a class="rail-link" href="index.html" aria-label="Compare concepts" title="Compare concepts"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="4" width="7" height="16" rx="1"/><rect x="14" y="4" width="7" height="16" rx="1"/></svg></a>
+        <a class="rail-link current" href="#queue" aria-label="Report queue" aria-current="page" title="Report queue"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 5h13M8 12h13M8 19h13"/><path d="M3 5h1M3 12h1M3 19h1" stroke-width="3"/></svg></a>
+        <button class="rail-link" id="about-button" aria-label="About this prototype" title="About this prototype" type="button"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10v7M12 6v1"/></svg></button>
+      </nav>
+      <span class="rail-bottom" aria-hidden="true">SAHAY / CONCEPT 01</span>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <div><div class="brand"><a class="brand-word" href="index.html">SAHAY</a><span class="prototype-tag">SYNTHETIC · PROTOTYPE</span></div><div class="top-sub">OPERATOR DECISION SUPPORT</div></div>
+        <nav class="concepts" aria-label="Prototype concepts"><a class="active" href="review-desk.html" aria-current="page">01 / Review desk</a><a href="night-console.html">02 / Night console</a><a href="index.html">Compare ↗</a></nav>
+      </header>
+      <main class="main" id="main">
+        <section class="mission" aria-labelledby="mission-title">
+          <div><div class="eyebrow">West Bengal / Flood response / Demo session</div><h1 id="mission-title">Action queue</h1><p>North 24 Parganas · Review urgency. Check the evidence. Decide the next step.</p></div>
+          <div><div class="mission-actions"><button class="button primary" id="intake-button" type="button">＋ Add report</button><button class="button" id="replay-button" type="button"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 3l7 5-7 5z"/></svg>Simulate night</button><button class="button subtle" id="reset-button" type="button">Reset demo</button></div><div class="connection"><span class="connection-dot" aria-hidden="true"></span>LOCAL DEMO · NO OUTBOUND CONNECTION</div></div>
+        </section>
+        <section class="totals" aria-label="Filter reports by priority" id="totals">
+          <button class="total" data-priority="critical" aria-pressed="false" type="button"><span><span class="total-name"><i class="priority-dot critical" aria-hidden="true"></i>Critical</span><small>Immediate review</small></span><span class="total-number" id="count-critical">02</span></button>
+          <button class="total" data-priority="high" aria-pressed="false" type="button"><span><span class="total-name"><i class="priority-dot high" aria-hidden="true"></i>High</span><small>Time-sensitive signals</small></span><span class="total-number" id="count-high">02</span></button>
+          <button class="total" data-priority="medium" aria-pressed="false" type="button"><span><span class="total-name"><i class="priority-dot medium" aria-hidden="true"></i>Medium</span><small>Needs follow-up</small></span><span class="total-number" id="count-medium">01</span></button>
+          <button class="total" data-priority="low" aria-pressed="false" type="button"><span><span class="total-name"><i class="priority-dot low" aria-hidden="true"></i>Low</span><small>Information request</small></span><span class="total-number" id="count-low">01</span></button>
+        </section>
+        <div class="console-grid">
+          <div>
+            <section class="queue" id="queue" aria-labelledby="queue-title" tabindex="-1">
+              <div class="section-heading"><div><div class="heading-info"><h2 id="queue-title">Incoming reports</h2><span class="count-tag" id="queue-count">06</span></div><p class="queue-subtitle">Priority first. Every report keeps its source.</p></div><span class="eyebrow" id="review-progress">1 / 6 reviewed</span></div>
+              <div class="queue-toolbar">
+                <label class="search"><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5"/><path d="M12 12l5 5"/></svg><span class="sr-only">Search reports</span><input id="search" type="search" placeholder="Search ID, location, need…" autocomplete="off"></label>
+                <label><span class="sr-only">Priority filter</span><select class="filter" id="priority-filter"><option value="all">All priorities</option><option value="critical">Critical</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+                <label class="rejected-toggle"><input id="show-rejected" type="checkbox">Show rejected</label>
+              </div>
+              <button class="arrivals" id="new-reports" type="button" hidden><strong id="new-reports-label">1 new report waiting</strong><span>Add to queue ↓</span></button>
+              <div class="table-wrap"><table aria-label="Synthetic incident reports"><thead><tr><th scope="col">Priority</th><th scope="col">Report / location</th><th scope="col">Reported signals</th><th scope="col">Review</th></tr></thead><tbody id="reports-body"></tbody></table></div>
+              <div id="empty-state" class="empty" hidden><strong>No reports match this view.</strong><p>Try another search or priority.</p><button class="button subtle" id="clear-filters" type="button">Clear filters</button></div>
+              <div class="queue-bottom"><span id="queue-position">6 REPORTS · PRIORITY ORDER</span><span>SELECT A REPORT TO REVIEW →</span></div>
+            </section>
+            <p class="queue-note"><svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="4" y="8" width="12" height="9" rx="1"/><path d="M6 8V5a4 4 0 018 0v3"/></svg>Replay arrivals wait above the queue. Your selected report stays in place.</p>
+          </div>
+          <aside class="inspector inspector-sticky" aria-labelledby="inspector-title">
+            <div class="section-heading"><h2 id="inspector-title">Review workspace</h2><span class="inspector-kicker">HUMAN REVIEW</span></div>
+            <div class="inspector-body" id="inspector-body">
+              <div class="inspector-overview"><div class="report-id" id="detail-id"></div><h3 id="detail-title" tabindex="-1"></h3><p class="inspector-summary" id="detail-summary"></p><div class="metadata"><span class="badge" id="detail-priority"></span><span class="review-state" id="detail-review"></span></div><div class="status-strip" id="verification-warning"></div><div class="rejection-detail" id="rejection-detail" hidden><strong>Rejected by operator</strong><p id="rejection-reason"></p></div><dl class="facts" id="detail-facts"></dl></div>
+              <div class="inspector-evidence"><h4>Why this priority</h4><ul class="reason-list" id="detail-reasons"></ul><h4>Source evidence</h4><blockquote id="detail-evidence"></blockquote><p class="source-meta" id="source-meta"></p><p class="review-note">Confirm triage records operator review only. It does not verify a location or initiate a response.</p></div>
+              <div class="inspector-actions"><button class="button primary" id="confirm-button" type="button">Confirm triage <span aria-hidden="true">✓</span></button><button class="button" id="edit-button" type="button">Edit triage</button><button class="button danger" id="reject-button" type="button">Reject report</button><button class="button primary" id="undo-inspector" type="button" hidden>Undo rejection</button></div>
+            </div>
+          </aside>
+        </div>
+      </main>
+      <footer class="footer"><span>Decision-support prototype · Synthetic data only · Not an emergency service · No dispatch</span><a href="index.html">Compare the two concepts ↗</a></footer>
+    </div>
+  </div>
+  <dialog id="edit-dialog" aria-labelledby="edit-title"><form id="edit-form"><div class="dialog-head"><h2 id="edit-title">Edit triage</h2><button class="close-dialog" type="button" data-close="edit-dialog" aria-label="Close edit triage">×</button></div><div class="dialog-body"><p>Update the operator assessment. Changes stay in this demo session. Evidence is preserved.</p><label class="field">Priority<select id="edit-priority" name="priority" required><option value="">Choose priority</option><option value="critical">Critical</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label><label class="field">Reported location<input id="edit-location" name="location" maxlength="160" required><span class="field-hint">Use “Unknown” when absent. Editing does not verify location.</span></label><label class="field">Reported need<input id="edit-need" name="need" maxlength="160" required></label><label class="field">Operator assessment<textarea id="edit-assessment" name="assessment" maxlength="400" required></textarea><span class="field-hint">Explain the priority using the available evidence.</span></label><p class="dialog-warning">Saving an edit does not mark the report as reviewed.</p></div><div class="dialog-actions"><button class="button subtle" data-close="edit-dialog" type="button">Cancel</button><button class="button primary" type="submit">Save changes</button></div></form></dialog>
+  <dialog id="reject-dialog" aria-labelledby="reject-title"><form id="reject-form"><div class="dialog-head"><h2 id="reject-title">Reject report</h2><button class="close-dialog" type="button" data-close="reject-dialog" aria-label="Close reject report">×</button></div><div class="dialog-body"><p id="reject-context"></p><label class="field">Reason for rejection<textarea id="reject-reason" name="reason" placeholder="Explain why this report should leave the active queue…" maxlength="400" required></textarea></label><p>You can undo this action. Rejection is an operator decision recorded only in this prototype.</p></div><div class="dialog-actions"><button class="button subtle" data-close="reject-dialog" type="button">Cancel</button><button class="button danger" type="submit">Reject report</button></div></form></dialog>
+  <dialog id="about-dialog" aria-labelledby="about-title"><div class="dialog-head"><h2 id="about-title">A calmer place to review.</h2><button class="close-dialog" type="button" data-close="about-dialog" aria-label="Close prototype information">×</button></div><div class="dialog-body"><p>SAHAY is a throwaway interface concept for reviewing disaster reports. Every incident, quote, count and location here is synthetic.</p><p>Try searching, filtering, editing an assessment, confirming triage, or rejecting a report with a reason. Simulate night stages example arrivals until you choose to add them.</p><p>Operator review and location verification are separate. This prototype cannot verify a report, contact responders, or dispatch assistance. Reset demo restores the initial six reports.</p></div><div class="dialog-actions"><button class="button primary" data-close="about-dialog" type="button">Back to review desk</button></div></dialog>
+
+  <dialog id="intake-dialog" aria-labelledby="intake-title"><form id="intake-form">
+    <div class="dialog-head"><h2 id="intake-title">Add a synthetic report</h2><button class="close-dialog" type="button" data-close="intake-dialog" aria-label="Close intake">×</button></div>
+    <div class="dialog-body"><p>Preview how a report enters the review queue. Use fictional information only.</p><label class="field">Message<textarea id="intake-message" maxlength="2000" required placeholder="Paste a fictional Hindi, Bengali or English message…"></textarea></label><p class="intake-info">Interface preview · This adds an unassessed report. AI analysis is not connected.</p></div>
+    <div class="dialog-actions"><button class="button subtle" type="button" data-close="intake-dialog">Cancel</button><button class="button primary" type="submit">Add to queue</button></div>
+  </form></dialog>
+
+  <div class="feedback" id="feedback" hidden role="status"><span id="feedback-text"></span><button id="feedback-undo" type="button" hidden>Undo</button><button id="feedback-close" type="button" aria-label="Dismiss notification">×</button></div>
+  <div class="sr-only" id="announcer" aria-live="polite" aria-atomic="true"></div>
+  <script>
+    'use strict';
+    const seed = [
+      {id:'RPT1042',priority:'critical',title:'Haroa Primary School',location:'Haroa Primary School',need:'Boat rescue',people:'6 trapped',injuries:'Unknown',hazard:'Rising water',language:'Hindi + English',received:'02:36',reviewed:false,locationVerified:false,summary:'Six people report being trapped on the school rooftop as water rises. A boat is requested.',signals:'6 trapped · Rising water',evidence:'Haroa Primary School ki chhat par 6 log phase hain. Pani badh raha hai. Need boat urgently.',reasons:['Six people report being trapped on a rooftop.','Rising water suggests a worsening situation.','A boat is explicitly requested; the location has not been verified.']},
+      {id:'RPT1043',priority:'critical',title:'Location unknown',location:'Unknown',need:'Boat rescue',people:'4 trapped',injuries:'Unknown',hazard:'Rising water',language:'Bengali · romanized',received:'02:37',reviewed:false,locationVerified:false,summary:'Four people report being trapped on a rooftop with rising water. The report contains no location.',signals:'4 trapped · Location unknown',evidence:'amra 4 jon chhade atke achi, jol barche, boat lagbe',reasons:['The message reports four people trapped on a rooftop.','The message reports rising water and requests a boat.','No location is provided. Location and injuries need verification.']},
+      {id:'RPT1044',priority:'high',title:'Basirhat · Ward 7',location:'Basirhat, Ward 7',need:'Medical assistance',people:'Unknown',injuries:'2 reported injured',hazard:'Unknown',language:'English',received:'02:38',reviewed:false,locationVerified:false,summary:'Two injuries are reported in Ward 7. Medical assistance is requested; injury severity is unknown.',signals:'2 injured · Medical need',evidence:'Basirhat Ward 7 — two people injured, need medical help. Please send a medic.',reasons:['Two injuries are explicitly reported.','Medical assistance is requested.','Injury severity and the precise location remain unverified.']},
+      {id:'RPT1045',priority:'medium',title:'Sandeshkhali school shelter',location:'Sandeshkhali school shelter',need:'Drinking water',people:'40 at shelter',injuries:'Unknown',hazard:'Unknown',language:'English',received:'02:39',reviewed:true,locationVerified:false,summary:'A school shelter reports a drinking water need for 40 people. An operator has reviewed the triage; the location is not verified.',signals:'40 people · Drinking water',evidence:'At the Sandeshkhali school shelter, 40 people need drinking water. Current supplies have run out.',reasons:['The report describes a drinking water need for 40 people.','No immediate trapping or injury is stated.','Operator review is complete; location verification is still outstanding.']},
+      {id:'RPT1046',priority:'high',title:'Power line near Haroa Road',location:'Near Haroa Road',need:'Electrical hazard assessment',people:'Unknown',injuries:'Unknown',hazard:'Downed power line',language:'English',received:'02:40',reviewed:false,locationVerified:false,summary:'A downed power line is reported near a named road. Whether the line is live or in contact with water is unclear.',signals:'Power line down · Unclear',evidence:'Power line down near Haroa Road. Cannot tell if it is live. Exact spot not clear.',reasons:['A downed power line could present an electrical hazard.','The report does not establish whether the line is live.','The exact position, nearby people and injuries are unknown.']},
+      {id:'RPT1047',priority:'low',title:'Road status request',location:'Unknown',need:'Road status information',people:'Unknown',injuries:'Unknown',hazard:'Unknown',language:'English',received:'02:41',reviewed:false,locationVerified:false,summary:'A general road status question contains no incident, injury or specific location.',signals:'Information request',evidence:'Are the roads open now? Can anyone share the latest road status?',reasons:['The message requests general road information.','No trapped people, injury or immediate hazard is reported.','A specific road or location is not provided.']}
+    ];
+    const replaySeed = [
+      {id:'RPT1048',priority:'high',title:'Haroa community shelter',location:'Haroa community shelter',need:'Medical assessment',people:'Unknown',injuries:'1 reported injured',hazard:'Unknown',language:'English',received:'02:42',reviewed:false,locationVerified:false,summary:'A shelter reports one injured person and requests medical assessment. Severity is unknown.',signals:'1 injured · Medical need',evidence:'One person injured at Haroa community shelter. Need a medical assessment. Unsure how serious.',reasons:['One injury and a need for medical assessment are reported.','The severity and location have not been verified.']},
+      {id:'RPT1049',priority:'medium',title:'Basirhat shelter supplies',location:'Basirhat shelter',need:'Dry food',people:'18 at shelter',injuries:'Unknown',hazard:'Unknown',language:'English',received:'02:43',reviewed:false,locationVerified:false,summary:'A shelter requests dry food for 18 people. No immediate hazard is stated.',signals:'18 people · Dry food',evidence:'Basirhat shelter needs dry food for 18 people. No more detail available.',reasons:['A shelter supply need for 18 people is reported.','Immediate hazards, injuries and the exact shelter are unknown.']},
+      {id:'RPT1050',priority:'critical',title:'Rooftop report · Location unknown',location:'Unknown',need:'Boat rescue',people:'3 trapped',injuries:'Unknown',hazard:'Rising water',language:'English',received:'02:44',reviewed:false,locationVerified:false,summary:'Three people report being trapped on a roof as water rises. Location is missing.',signals:'3 trapped · Rising water',evidence:'Three of us on the roof. Water is still rising. Need a boat. Cannot share location yet.',reasons:['Three people report being trapped above rising water.','The location is absent and must be established.']}
+    ];
+    const $ = id => document.getElementById(id);
+    const allowedPriorities = ['critical','high','medium','low'];
+    const titleCase = value => value ? value.charAt(0).toUpperCase() + value.slice(1) : 'Unassessed';
+    const priorityRank = value => { const rank=allowedPriorities.indexOf(value);return rank===-1?allowedPriorities.length:rank; };
+    const pad = value => String(value).padStart(2,'0');
+    let reports = structuredClone(seed), selectedId = 'RPT1042', priority = 'all', pending = [], replayIndex = 0, replayTimer = null, noticeTimer = null, undoId = null;
+    const make = (tag, className, value) => {const node=document.createElement(tag);if(className)node.className=className;if(value!==undefined)node.textContent=value;return node;};
+    const current = () => reports.find(report=>report.id===selectedId);
+    function announce(message){$('announcer').textContent=message;}
+    function notify(message, rejectedId=null){
+      clearTimeout(noticeTimer);$('feedback-text').textContent=message;$('feedback').hidden=false;undoId=rejectedId;$('feedback-undo').hidden=!rejectedId;
+      noticeTimer=setTimeout(()=>{$('feedback').hidden=true;},9000);
+    }
+    function visibleReports(){
+      const search=$('search').value.trim().toLocaleLowerCase();
+      return reports.filter(report=>(!report.rejected||$('show-rejected').checked)&&(priority==='all'||report.priority===priority)&&(!search||[report.id,report.title,report.location,report.need,report.signals,report.language,report.evidence].join(' ').toLocaleLowerCase().includes(search))).sort((a,b)=>priorityRank(a.priority)-priorityRank(b.priority)||a.received.localeCompare(b.received)||a.id.localeCompare(b.id));
+    }
+    function renderQueue(){
+      const focusedId=document.activeElement?.dataset?.reportId;
+      const visible=visibleReports(), active=reports.filter(report=>!report.rejected), body=$('reports-body');
+      body.replaceChildren();
+      visible.forEach(report=>{
+        const row=make('tr',`${report.id===selectedId?'selected ':''}${report.rejected?'rejected':''}`);
+        const priorityCell=make('td');priorityCell.append(make('span',`badge ${report.priority}`,titleCase(report.priority)));
+        const reportCell=make('td');const select=make('button','report-button',report.id);select.type='button';select.dataset.reportId=report.id;select.setAttribute('aria-label',`Inspect ${report.id}: ${report.title}`);if(report.id===selectedId)select.setAttribute('aria-current','true');
+        select.addEventListener('click',()=>selectReport(report.id));reportCell.append(select,make('span','report-title',report.title),make('span','report-meta',`${report.received} · ${report.language}`));
+        const signalsCell=make('td','signal',report.signals);signalsCell.append(make('small','',report.need));
+        const reviewCell=make('td');reviewCell.append(make('div',`review-state${report.reviewed?' reviewed':''}`,report.rejected?'Rejected':report.reviewed?'Operator reviewed':'Needs human verification'),make('div','location-state',report.location==='Unknown'?'Location: Unknown':'Location not verified'));
+        row.append(priorityCell,reportCell,signalsCell,reviewCell);row.addEventListener('click',event=>{if(!event.target.closest('button'))selectReport(report.id);});body.append(row);
+      });
+      $('queue-count').textContent=pad(active.length);$('review-progress').textContent=`${active.filter(report=>report.reviewed).length} / ${active.length} reviewed`;
+      $('queue-position').textContent=`${visible.length} SHOWN / ${reports.length} TOTAL · PRIORITY ORDER`;
+      $('empty-state').hidden=visible.length>0;
+      ['critical','high','medium','low'].forEach(level=>{$(`count-${level}`).textContent=pad(active.filter(report=>report.priority===level).length);});
+      document.querySelectorAll('.total').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.priority===priority)));
+      $('priority-filter').value=priority;
+      if(focusedId){const restored=Array.from(body.querySelectorAll('button')).find(button=>button.dataset.reportId===focusedId);if(restored)restored.focus({preventScroll:true});}
+    }
+    function renderInspector(){
+      const report=current();if(!report)return;
+      $('detail-id').textContent=`${report.id} / RECEIVED ${report.received}`;
+      $('detail-title').textContent=report.title;$('detail-summary').textContent=report.summary;
+      $('detail-priority').className=`badge ${report.priority}`;$('detail-priority').textContent=titleCase(report.priority);
+      $('detail-review').className=`review-state${report.reviewed?' reviewed':''}`;$('detail-review').textContent=report.rejected?'Rejected':report.reviewed?'Operator reviewed':'Needs human verification';
+      $('verification-warning').textContent=report.location==='Unknown'?'Needs verification · Location: Unknown':'Location not verified · Reported place only';
+      const facts=[['People',report.people],['Injuries',report.injuries],['Reported need',report.need],['Hazard',report.hazard],['Reported location',report.location]];
+      const factNodes=facts.map(([label,value],index)=>{const item=make('div',index===4?'fact-wide':'');item.append(make('dt','',label),make('dd',index===4?'unverified':'',value));return item;});$('detail-facts').replaceChildren(...factNodes);
+      const reasons=[...report.reasons];
+      $('detail-reasons').replaceChildren(...reasons.map(reason=>make('li','',reason)));
+      $('detail-evidence').textContent=report.evidence;$('source-meta').textContent=`${report.language} · Synthetic source text · Unverified`;
+      $('confirm-button').hidden=!!report.rejected;$('edit-button').hidden=!!report.rejected;$('reject-button').hidden=!!report.rejected;$('undo-inspector').hidden=!report.rejected;
+      $('confirm-button').disabled=report.reviewed||!allowedPriorities.includes(report.priority);$('confirm-button').replaceChildren(document.createTextNode(report.reviewed?'Triage confirmed':'Confirm triage'),make('span','',' ✓'));
+      $('rejection-detail').hidden=!report.rejected;$('rejection-reason').textContent=report.rejectionReason||'';
+    }
+    function selectReport(id){selectedId=id;renderQueue();renderInspector();announce(`${id} selected. ${current().reviewed?'Operator reviewed.':'Needs human verification.'} Location not verified.`);}
+    function setPriority(value){priority=value;renderQueue();announce(`${visibleReports().length} reports shown. ${priority==='all'?'All priorities':titleCase(priority)}.`);}
+    $('priority-filter').addEventListener('change',event=>setPriority(event.target.value));
+    $('totals').addEventListener('click',event=>{const button=event.target.closest('[data-priority]');if(button)setPriority(priority===button.dataset.priority?'all':button.dataset.priority);});
+    $('search').addEventListener('input',()=>{renderQueue();announce(`${visibleReports().length} matching reports.`);});
+    $('show-rejected').addEventListener('change',renderQueue);
+    $('clear-filters').addEventListener('click',()=>{$('search').value='';$('show-rejected').checked=false;setPriority('all');$('search').focus();});
+    $('confirm-button').addEventListener('click',()=>{const report=current();if(!report||report.rejected||report.reviewed||!allowedPriorities.includes(report.priority))return;report.reviewed=true;renderQueue();renderInspector();$('edit-button').focus({preventScroll:true});announce(`${report.id} operator reviewed. Location remains unverified.`);notify(`${report.id} · Operator reviewed. Location remains unverified.`);});
+    const dialogReturnFocus=new Map();
+    function openDialog(id,initialFocus){dialogReturnFocus.set(id,document.activeElement);$(id).showModal();if(initialFocus)$(initialFocus).focus();}
+    document.querySelectorAll('[data-close]').forEach(button=>button.addEventListener('click',()=>$(button.dataset.close).close()));
+    document.querySelectorAll('dialog').forEach(dialog=>dialog.addEventListener('close',()=>{const target=dialogReturnFocus.get(dialog.id);if(target?.isConnected&&!target.hidden&&!target.disabled)target.focus({preventScroll:true});}));
+    $('about-button').addEventListener('click',()=>openDialog('about-dialog'));
+    $('edit-button').addEventListener('click',()=>{const report=current();$('edit-title').textContent=`Edit triage · ${report.id}`;$('edit-priority').value=allowedPriorities.includes(report.priority)?report.priority:'';$('edit-location').value=report.location;$('edit-need').value=report.need;$('edit-assessment').value=report.operatorAssessment||'';openDialog('edit-dialog','edit-priority');});
+    $('edit-priority').addEventListener('change',()=>{$('edit-priority').setCustomValidity('');});
+    $('edit-form').addEventListener('submit',event=>{
+      event.preventDefault();
+      const report=current(), nextPriority=$('edit-priority').value, location=$('edit-location').value.trim(), need=$('edit-need').value.trim(), assessment=$('edit-assessment').value.trim();
+      if(!allowedPriorities.includes(nextPriority)){$('edit-priority').setCustomValidity('Choose Critical, High, Medium or Low.');$('edit-priority').reportValidity();return;}
+      if(!location||!need||!assessment){notify('Complete each field using “Unknown” where appropriate.');return;}
+      report.priority=nextPriority;report.location=location;report.need=need;report.operatorAssessment=assessment;report.title=location==='Unknown'?'Location unknown':location;report.locationVerified=false;report.reviewed=false;
+      report.summary=`${need} requested. Reported location: ${location}. People: ${report.people}. Injuries: ${report.injuries}. Location remains unverified.`;
+      report.signals=[report.people!=='Unknown'?report.people:'People: Unknown',report.hazard!=='Unknown'?report.hazard:report.injuries!=='Unknown'?report.injuries:'Hazard: Unknown'].join(' · ');
+      report.reasons=[`Operator assessment: ${assessment}`,`Reported need: ${need}.`,location==='Unknown'?'Location is Unknown and needs human verification.':'The operator-edited location remains unverified.'];
+      renderQueue();renderInspector();$('edit-dialog').close();announce(`${report.id} triage updated and needs human verification. Location remains unverified.`);notify(`${report.id} · Changes saved. Needs human verification.`);
+    });
+    $('reject-button').addEventListener('click',()=>{$('reject-context').textContent=`Remove ${current().id} from the active queue. Add a reason that another operator can understand.`;$('reject-reason').value='';openDialog('reject-dialog','reject-reason');});
+    $('reject-form').addEventListener('submit',event=>{event.preventDefault();const reason=$('reject-reason').value.trim();if(!reason){$('reject-reason').setCustomValidity('Enter a reason for rejection.');$('reject-reason').reportValidity();return;}const report=current();report.rejected=true;report.rejectionReason=reason;renderQueue();renderInspector();$('reject-dialog').close();$('undo-inspector').focus({preventScroll:true});announce(`${report.id} rejected. Undo is available in the report inspector.`);notify(`${report.id} · Rejected with a recorded reason.`,report.id);});
+    $('reject-reason').addEventListener('input',()=>{$('reject-reason').setCustomValidity('');});
+    function undoReject(id){const report=reports.find(item=>item.id===id);if(!report||!report.rejected)return;report.rejected=false;delete report.rejectionReason;selectedId=report.id;renderQueue();renderInspector();$('detail-title').focus({preventScroll:true});announce(`${report.id} restored to the active queue.`);notify(`${report.id} · Restored to active queue.`);}
+    $('undo-inspector').addEventListener('click',()=>undoReject(selectedId));$('feedback-undo').addEventListener('click',()=>undoReject(undoId));$('feedback-close').addEventListener('click',()=>{$('feedback').hidden=true;});
+    function renderPending(){const amount=pending.length;$('new-reports').hidden=amount===0;$('new-reports-label').textContent=`${amount} new ${amount===1?'report':'reports'} waiting · Add to queue`;$('replay-button').textContent=replayTimer?'Pause replay':replayIndex>=replaySeed.length?'Replay complete':'Simulate night';$('replay-button').disabled=!replayTimer&&replayIndex>=replaySeed.length;}
+    function stageArrival(){if(replayIndex>=replaySeed.length){stopReplay();return;}pending.push(structuredClone(replaySeed[replayIndex++]));renderPending();announce(`${pending.length} new ${pending.length===1?'report is':'reports are'} waiting. Add arrivals when ready. Your queue has not moved.`);if(replayIndex>=replaySeed.length)stopReplay();}
+    function stopReplay(){clearInterval(replayTimer);replayTimer=null;renderPending();}
+    $('replay-button').addEventListener('click',()=>{if(replayTimer){stopReplay();announce('Replay paused. Pending arrivals are waiting.');return;}replayTimer=setInterval(stageArrival,6500);stageArrival();renderPending();});
+    $('new-reports').addEventListener('click',()=>{const count=pending.length;reports.push(...pending);pending=[];renderQueue();renderPending();announce(`${count} new ${count===1?'report added':'reports added'} in priority order. Selected report unchanged.`);notify(`${count} ${count===1?'arrival added':'arrivals added'} in priority order.`);const selectedButton=Array.from($('reports-body').querySelectorAll('button')).find(button=>button.dataset.reportId===selectedId);if(selectedButton)selectedButton.focus({preventScroll:true});else $('detail-title').focus({preventScroll:true});});
+    $('reset-button').addEventListener('click',()=>{stopReplay();clearTimeout(noticeTimer);reports=structuredClone(seed);selectedId='RPT1042';priority='all';pending=[];replayIndex=0;undoId=null;$('search').value='';$('show-rejected').checked=false;$('feedback').hidden=true;renderQueue();renderInspector();renderPending();announce('Demo reset. Six original synthetic reports restored.');notify('Demo reset · Six original synthetic reports restored.');});
+    renderQueue();renderInspector();renderPending();
+  </script>
+
+  <script>
+    const deskActions = document.querySelector('.inspector-actions');
+    document.querySelector('.inspector').append(deskActions);
+    const deskOverview = document.querySelector('.inspector-overview');
+    const deskEvidence = document.querySelector('.inspector-evidence');
+    const deskSource = document.createElement('section');
+    deskSource.className = 'source-first';
+    const deskSourceHeading = deskEvidence.querySelectorAll('h4')[1];
+    deskSourceHeading.textContent = 'Original citizen message';
+    deskSource.append(deskSourceHeading, $('detail-evidence'), $('source-meta'));
+    deskOverview.insertBefore(deskSource, $('detail-facts'));
+    const deskSuggestion = document.createElement('section');
+    deskSuggestion.className = 'suggestion-box';
+    const deskSuggestionLabel = document.createElement('h4');
+    deskSuggestionLabel.textContent = 'Suggested next step';
+    const deskSuggestionTitle = document.createElement('strong');
+    const deskSuggestionNote = document.createElement('p');
+    deskSuggestionNote.textContent = 'Suggestion only · Team availability unknown · No dispatch';
+    deskSuggestion.append(deskSuggestionLabel, deskSuggestionTitle, deskSuggestionNote);
+    deskEvidence.insertBefore(deskSuggestion, deskEvidence.querySelector('.review-note'));
+    function updateDeskSuggestion(){
+      const report = current();
+      const need = report.need.toLowerCase();
+      deskSuggestionTitle.textContent = report.priority === 'unassessed' ? 'Review and assess the original message' :
+        need.includes('boat') ? 'Consider a water-rescue team after verification' :
+        need.includes('medical') ? 'Consider a medical assessment team' :
+        need.includes('electrical') ? 'Request a qualified electrical hazard assessment' :
+        need.includes('water') || need.includes('food') ? 'Consider shelter supply support' :
+        'Clarify the location and information requested';
+    }
+    document.addEventListener('click', () => setTimeout(updateDeskSuggestion, 0));
+    document.addEventListener('submit', () => setTimeout(updateDeskSuggestion, 0));
+    $('intake-button').addEventListener('click', () => {
+      $('intake-message').value = '';
+      openDialog('intake-dialog', 'intake-message');
+    });
+    $('intake-form').addEventListener('submit', event => {
+      event.preventDefault();
+      const text = $('intake-message').value.trim();
+      if (!text) return;
+      const id = 'RPT' + (1100 + reports.length);
+      reports.push({
+        id, priority:'unassessed', title:'New report · Awaiting assessment',
+        location:'Unknown', need:'Unknown', people:'Unknown', injuries:'Unknown',
+        hazard:'Unknown', language:'Not assessed', received:'Just now',
+        reviewed:false, locationVerified:false,
+        summary:'This report is awaiting assessment. No facts have been extracted.',
+        signals:'Awaiting assessment', evidence:text,
+        reasons:['AI analysis is not connected in this interface preview. Review the original message manually.']
+      });
+      selectedId = id;
+      priority = 'all';
+      $('search').value = '';
+      renderQueue(); renderInspector(); updateDeskSuggestion();
+      $('intake-dialog').close();
+      $('detail-title').focus({preventScroll:true});
+      notify(id + ' · Added for manual assessment. Unknowns preserved.');
+    });
+    updateDeskSuggestion();
+  </script>
+
+</body>
+</html>

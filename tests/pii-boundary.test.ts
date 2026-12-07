@@ -1,0 +1,3 @@
+import {it,expect} from 'vitest';
+import {maskStrings} from '../lib/security/pii';
+it('masks nested operator contact text while retaining valid need identity UUIDs',()=>{const id='12345678-1234-4234-8234-123456789012';const output=maskStrings({needs:[{id,title:'Contact 9876543210',explanation:'Email asha@example.test; 3 people need water'}]});expect(output.needs[0].id).toBe(id);expect(JSON.stringify(output)).not.toMatch(/9876543210|asha@example/);expect(output.needs[0].explanation).toContain('3 people');});

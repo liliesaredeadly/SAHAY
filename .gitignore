@@ -1,0 +1,17 @@
+.superpowers/
+node_modules/
+.env
+.env.*
+!.env.example
+__pycache__/
+.data/
+dist/
+coverage/
+test-results/
+playwright-report/
+*.log
+
+.next/
+out/
+*.tsbuildinfo
+.vercel/
