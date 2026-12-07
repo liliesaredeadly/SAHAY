@@ -50,7 +50,7 @@ The backend is organized by responsibility under [domains/](domains/). Reporting
 
 ## Features and workflow
 
-On the incident feed, **First in view** opens the first matching report at the review desk. **Focus view** lets an operator read one report at a time and move through the filtered queue. Search covers loaded source text, reported places and need names. Use **Add media** to open capture or upload. In the synthetic demo, attachments are local previews. The river artwork is decorative.
+The incident feed puts ranked reports and source text alongside their priority reasons. Select **Review report** to open the evidence and human review actions, or use **Focus view** to move through a filtered queue. **Add media** opens capture or upload. In the synthetic demo, attached files play locally for the current browser session. The labelled, AI-generated photographs and animated demo clip illustrate two sample reports. They are never used as evidence or shown on live reports.
 
 `Extractor → Disaster Classifier → Humanitarian Needs Classifier → Prioritizer → Deduplicator → Resource Planner → Auditor`
 

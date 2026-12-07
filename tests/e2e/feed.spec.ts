@@ -61,3 +61,24 @@ test('compact screen supports reduced motion and all navigation controls', async
   await expect(nav.getByRole('button', {name: 'Trust & transparency'})).toHaveAttribute('aria-current', 'page');
   expect(await overflows()).toBe(false);
 });
+
+test('plays the labelled demo clip and a locally submitted video from their feed cards', async ({page}) => {
+  await page.goto('/demo');
+  const launch = page.getByRole('button', {name: 'Play demo clip'});
+  await launch.click();
+  const demoClip = page.getByRole('dialog', {name: 'Demo clip'});
+  await expect(demoClip.getByText(/Animated AI-generated photograph/)).toBeVisible();
+  await expect.poll(() => demoClip.locator('video').evaluate(video => (video as HTMLVideoElement).currentTime)).toBeGreaterThan(0);
+  await page.keyboard.press('Escape');
+  await expect(launch).toBeFocused();
+
+  await page.getByRole('button', {name: 'Add media', exact: true}).click();
+  await page.getByLabel('Choose source attachments').setInputFiles('public/field/river-study.mp4');
+  await page.getByRole('button', {name: 'Add synthetic source'}).click();
+  await page.getByRole('button', {name: 'Return to synthetic feed'}).click();
+  const card = page.getByRole('article', {name: 'New synthetic report · Unassessed'});
+  await card.getByRole('button', {name: /Play video/}).click();
+  const player = page.getByRole('dialog', {name: 'Source attachment'}).locator('video');
+  await expect(player).toHaveAttribute('src', /^blob:/);
+  await expect.poll(() => player.evaluate(video => (video as HTMLVideoElement).currentTime)).toBeGreaterThan(0);
+});

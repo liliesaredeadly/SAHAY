@@ -1,58 +1,98 @@
 'use client';
 
-import {ArrowUpRight, CheckCheck, Clock3, FileText, MapPin, Paperclip, ShieldQuestion} from 'lucide-react';
+import {useEffect, useRef, useState} from 'react';
+import {ArrowUpRight, CheckCheck, Clock3, ImageIcon, MapPin, Play, ShieldQuestion} from 'lucide-react';
+import type {Incident, MediaAsset} from '../types/domain';
 import {formatTime} from '../lib/dates';
-import type {Incident} from '../types/domain';
-import {Button} from './ui/button';
-import {Badge} from './ui/badge';
-import {humanise, needNames, priorityClass, severityText, statusNames} from './domain-format';
 import {queueRank, urgencyRank} from '../hooks/incident-feed';
+import {request} from '../hooks/api';
+import {humanise, needNames} from './domain-format';
+import {MediaAttachment} from './media-attachment';
+import {Modal} from './modal';
+import styles from './field-card.module.css';
 
-export function IncidentCard({incident, selected, onReview}: {incident: Incident; selected: boolean; onReview: () => void}) {
+const trainingScenes: Record<string, {photo: string; clip?: string}> = {
+  'demo-report-1': {photo: '/field/river.webp', clip: '/field/river-study.mp4'},
+  'demo-report-3': {photo: '/field/first-aid.webp'},
+};
+const priority = ['Immediate danger', 'Critical', 'High', 'Medium', 'Low', 'Unassessed'];
+
+export function IncidentCard({incident, demo = false, lead = false, onReview}: {
+  incident: Incident; demo?: boolean; lead?: boolean; onReview: () => void;
+}) {
+  const [playing, setPlaying] = useState<MediaAsset | 'training' | null>(null);
   const source = incident.reports[0];
-  const attachments = incident.reports.reduce((count, report) => count + report.media.length, 0);
-  const processing = incident.reports.some(report => ['queued', 'processing'].includes(report.processingStatus));
-  const failed = incident.reports.some(report => report.processingStatus === 'failed');
+  const assets = incident.reports.flatMap(report => report.media);
+  const scene = demo && source && assets.length === 0 ? trainingScenes[source.id] : undefined;
+  const readyPhoto = assets.find(asset => asset.kind === 'image' && asset.status === 'ready');
+  const photoId = readyPhoto?.id;
+  const localPhoto = readyPhoto?.playbackUrl;
+  const article = useRef<HTMLElement>(null);
+  const [signed, setSigned] = useState<{id: string; url: string} | null>(null);
+  const [failedPhoto, setFailedPhoto] = useState<string>();
+  useEffect(() => {
+    if (!article.current || !photoId || localPhoto || demo) return;
+    const controller = new AbortController();
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      void request<{url: string}>('/api/media/' + encodeURIComponent(photoId), {signal: controller.signal})
+        .then(({url}) => {if (!controller.signal.aborted) setSigned({id: photoId, url});})
+        .catch(() => {}); // Opening the attachment separately provides a fresh link and a retry action.
+    }, {rootMargin: '150px'});
+    observer.observe(article.current);
+    return () => {observer.disconnect(); controller.abort();};
+  }, [photoId, localPhoto, demo]);
+  const photo = scene?.photo ?? localPhoto ?? (signed && signed.id === photoId ? signed.url : undefined);
+  const showPhoto = Boolean(photo && photo !== failedPhoto);
   const rank = queueRank(incident);
   const drivingNeed = rank < urgencyRank(incident.severity)
     ? incident.needs.find(need => need.status !== 'RESOLVED' && urgencyRank(need.urgency) === rank) : undefined;
-  const verified = incident.verificationStatus === 'confirmed';
-  const place = incident.locationVerified ? incident.reportedLocation : source?.reportedLocation;
-
-  return <article className={'incident-card' + (selected ? ' selected' : '')} aria-label={incident.title}>
-    <div className="incident-card-header">
-      <div className="source-avatar">{attachments ? <Paperclip aria-hidden="true"/> : <FileText aria-hidden="true"/>}</div>
-      <div className="source-meta"><strong>{incident.disasterDomain ? humanise(incident.disasterDomain) : 'Unclassified'} · Community report</strong>
-        <small><time dateTime={incident.createdAt}>{formatTime(incident.createdAt)}</time> · INC-{incident.id.slice(0,8).toUpperCase()}
-          {attachments > 0 && ' · ' + attachments + (attachments === 1 ? ' attachment' : ' attachments')}
-        </small>
+  const place = (incident.locationVerified ? incident.reportedLocation : source?.reportedLocation) || 'Location unknown';
+  const confirmed = incident.verificationStatus === 'confirmed';
+  const failed = incident.reports.some(report => report.processingStatus === 'failed');
+  const busy = incident.reports.some(report => ['queued', 'processing'].includes(report.processingStatus));
+  return <article ref={article} className={styles.card} aria-label={incident.title} data-lead={lead}>
+    <div className={showPhoto ? styles.visual : styles.plain}>
+      {showPhoto && <img className={styles.photo} src={photo ?? undefined} alt={scene ? '' : 'Source photo: ' + readyPhoto?.filename}
+        onError={() => setFailedPhoto(photo ?? undefined)} loading={lead ? 'eager' : 'lazy'} fetchPriority={lead ? 'high' : 'auto'}/>}
+      <div className={styles.cardTop}>
+        <span className={styles.priority} data-rank={rank}><i/>{priority[rank] ?? 'Unassessed'}</span>
+        {showPhoto && <span className={styles.credit}>{scene ? 'AI-generated scene' : 'Source photo'}</span>}
       </div>
-      <Badge className={priorityClass(drivingNeed?.urgency ?? incident.severity)}>
-        {drivingNeed ? drivingNeed.urgency + ' · ' + needNames[drivingNeed.domain] : severityText(incident.severity)}
-      </Badge>
+      <div className={styles.headline}>
+        <span className={styles.place}><MapPin aria-hidden="true"/>{place}</span>
+        <h2>{incident.title}</h2>
+        {scene?.clip && <button className={styles.play} type="button" onClick={() => setPlaying('training')}>
+          <Play fill="currentColor" aria-hidden="true"/>Play demo clip</button>}
+      </div>
     </div>
-    <div className="incident-copy">
-      <h3>{incident.title}</h3>
-      <p className="source-message" dir="auto">{source?.originalText || 'No written source available.'}</p>
-      <div className="source-language">Original source{source?.language.length ? ' · ' + source.language.join(' + ') : ''}</div>
+    <div className={styles.body}>
+      <div className={styles.byline}><span>{incident.disasterDomain ? humanise(incident.disasterDomain) : 'Community report'}</span>
+        <span>·</span><time dateTime={incident.createdAt}>{formatTime(incident.createdAt)}</time>
+        {source?.language.length > 0 && <span className={styles.lang}>{source.language.join(' / ')}</span>}
+      </div>
+      {source?.originalText && <blockquote dir="auto">{source.originalText}</blockquote>}
+      <p className={styles.reason}><strong>Priority reason</strong> {drivingNeed?.explanation || incident.explanation}</p>
+      {drivingNeed && <span className={styles.reason}>{needNames[drivingNeed.domain]}</span>}
+      {assets.length > 0 && <div className={styles.attachments}>{assets.map(asset => asset.status === 'ready'
+        ? <button type="button" key={asset.id} onClick={() => setPlaying(asset)}>
+            {asset.kind === 'image' ? <ImageIcon aria-hidden="true"/> : <Play aria-hidden="true"/>}
+            {asset.kind === 'image' ? 'View photo' : asset.kind === 'audio' ? 'Play audio' : 'Play video'} · {asset.filename}
+          </button>
+        : <span key={asset.id}>{asset.filename} · {humanise(asset.status)}</span>)}</div>}
+      {(failed || busy) && <div className={styles.processing}><Clock3 aria-hidden="true"/>{failed ? 'Processing unavailable · Review manually' : 'Processing source'}</div>}
+      <footer className={styles.footer}>
+        <span className={styles.verify} data-confirmed={confirmed}>{confirmed ? <CheckCheck aria-hidden="true"/> : <ShieldQuestion aria-hidden="true"/>}
+          {confirmed ? 'Operator confirmed' : incident.verificationStatus === 'rejected' ? 'Rejected by operator' : 'Needs human verification'}</span>
+        <button type="button" onClick={onReview}>Review report<ArrowUpRight aria-hidden="true"/></button>
+      </footer>
     </div>
-    <div className={'incident-location' + (place ? '' : ' unknown-place')}><MapPin aria-hidden="true"/>
-      <span>{place || 'Location unknown'}{incident.locationVerified && ' · Coordinates verified'}</span>
-    </div>
-    <div className="need-chips">
-      {incident.needs.slice(0,4).map(need => <span className="need-chip" key={need.id}><b>{need.urgency ?? '?'}</b>
-        {needNames[need.domain]}<span className="need-dot"/>{statusNames[need.status]}</span>)}
-      {!incident.needs.length && <span className="need-chip">Needs unassessed</span>}
-      {incident.needs.length > 4 && <span className="need-chip">+{incident.needs.length - 4} more</span>}
-    </div>
-    <p className="incident-explanation"><strong>{drivingNeed ? 'Priority reason' : 'Assessment'}</strong> · {drivingNeed?.explanation || incident.explanation}</p>
-    {processing && <div className="processing-line"><Clock3 aria-hidden="true"/>Source processing · Manual review available</div>}
-    {failed && <div className="processing-line error"><Clock3 aria-hidden="true"/>Source processing unavailable · Review manually</div>}
-    <div className="incident-card-footer">
-      <span className={'verification-label ' + incident.verificationStatus}>{verified ? <CheckCheck aria-hidden="true"/> : <ShieldQuestion aria-hidden="true"/>}
-        {verified ? 'Operator confirmed' : incident.verificationStatus === 'rejected' ? 'Rejected by operator' : 'Needs human verification'}
-      </span>
-      <Button size="sm" variant="secondary" onClick={onReview}>Review report<ArrowUpRight aria-hidden="true"/></Button>
-    </div>
+    {playing && <Modal title={playing === 'training' ? 'Demo clip' : 'Source attachment'} wide onClose={() => setPlaying(null)}>
+      {playing === 'training' && scene?.clip ? <div className={styles.player}>
+        <video src={scene.clip} controls autoPlay muted playsInline aria-label="Illustrative flood scene"/>
+        <p>Animated AI-generated photograph for this synthetic report.</p>
+      </div> : playing !== 'training' && <MediaAttachment asset={playing} demo={demo} startPlayback/>}
+    </Modal>}
   </article>;
 }

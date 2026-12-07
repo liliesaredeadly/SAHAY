@@ -1,8 +1,8 @@
 'use client';
 
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useState} from 'react';
 import Link from 'next/link';
-import {ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays, Check, ClipboardCheck, Focus, Inbox, LifeBuoy, LoaderCircle, Plus, Search, UtensilsCrossed, Video} from 'lucide-react';
+import {ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays, Focus, Inbox, ListOrdered, LoaderCircle, Plus, Search, Video} from 'lucide-react';
 import {NEED_DOMAINS, type Incident, type NeedDomain} from '../types/domain';
 import {formatDate} from '../lib/dates';
 import {queueRank} from '../hooks/incident-feed';
@@ -54,7 +54,6 @@ export function Dashboard({onIntake}: {onIntake?: (mode: 'text' | 'media') => vo
   const [overlay, setOverlay] = useState<'focus' | 'review' | null>(null);
   const [duplicate, setDuplicate] = useState<{sourceId: string; candidateId: string} | null>(null);
   const [paging, setPaging] = useState(false);
-  const rail = useRef<HTMLElement>(null);
   const loadedIds = new Set(incidents.map(item => item.id));
   const active = incidents.filter(item => item.status === 'active' &&
     (!item.canonicalIncidentId || !loadedIds.has(item.canonicalIncidentId)));
@@ -64,18 +63,16 @@ export function Dashboard({onIntake}: {onIntake?: (mode: 'text' | 'media') => vo
     matchesQuery(incident, searchTerm));
   // Keep a review anchored to its source as other operators update the queue.
   const selected = incidents.find(item => item.id === selectedId) ?? (overlay ? undefined : visible[0]);
-  const first = visible[0];
   const position = visible.findIndex(item => item.id === selected?.id);
   const unassessed = active.filter(item => inLane(item, 'unassessed')).length;
   const duplicateSource = duplicate && incidents.find(item => item.id === duplicate.sourceId);
   const duplicateCandidate = duplicate && incidents.find(item => item.id === duplicate.candidateId);
-  const reviewId = selected?.id ?? null;
+  const reviewId = overlay ? selected?.id ?? null : null;
 
   useEffect(() => {
-    if (reviewId && selectedId === null) setSelectedId(reviewId);
     watchIncident(reviewId);
     return () => watchIncident(null);
-  }, [reviewId, selectedId, watchIncident]);
+  }, [reviewId, watchIncident]);
 
   function chooseFilter(next: Filter) {
     setSelectedId(null);
@@ -92,12 +89,7 @@ export function Dashboard({onIntake}: {onIntake?: (mode: 'text' | 'media') => vo
 
   function openReview(incident: Incident) {
     setSelectedId(incident.id);
-    if (window.matchMedia('(max-width: 1020px)').matches) {
-      setOverlay('review');
-    } else {
-      setOverlay(null);
-      requestAnimationFrame(() => rail.current?.focus());
-    }
+    setOverlay('review');
   }
 
   async function compareDuplicate(source: Incident, id: string) {
@@ -127,68 +119,62 @@ export function Dashboard({onIntake}: {onIntake?: (mode: 'text' | 'media') => vo
 
   return <div className={styles.dashboard}>
     <header className={styles.masthead}>
-      <div className={styles.terrain} aria-hidden="true"/>
-      <div className={styles.mastCopy}>
-        <span className={styles.date}><CalendarDays aria-hidden="true"/>{formatDate()}</span>
-        <h1>Incident <em>feed</em></h1>
-        <div className={styles.heroActions}>
-          <Button className={styles.focusButton} disabled={!visible.length || loading} onClick={() => {
-            setSelectedId(position >= 0 && selected ? selected.id : visible[0].id);
-            setOverlay('focus');
-          }}><Focus aria-hidden="true"/>Focus view</Button>
-          {onIntake ? <Button className={styles.newButton} variant="outline" onClick={() => onIntake('text')}><Plus aria-hidden="true"/>New report</Button> :
-            <Button className={styles.newButton} variant="outline" asChild><Link href="/intake"><Plus aria-hidden="true"/>New report</Link></Button>}
-        </div>
+      <div><span className={styles.date}><CalendarDays aria-hidden="true"/>{formatDate()}</span><h1>Incident feed</h1></div>
+      <div className={styles.actions}>
+        {onIntake ? <>
+          <button type="button" className={styles.newReport} onClick={() => onIntake('text')}><Plus/>New report</button>
+          <button type="button" className={styles.addMedia} onClick={() => onIntake('media')}><Video/>Add media</button>
+        </> : <>
+          <Link className={styles.newReport} href="/intake"><Plus/>New report</Link>
+          <Link className={styles.addMedia} href="/intake?mode=media"><Video/>Add media</Link>
+        </>}
       </div>
-      {first && !loading && <button type="button" className={styles.leadReport} onClick={() => openReview(first)}>
-        <span>First in view</span><strong>{first.title}</strong><ArrowUpRight aria-hidden="true"/>
-      </button>}
     </header>
-
-    <OperationalOverview stats={workspace.stats} incidents={incidents} demo={demo} loading={loading}/>
-
-    <div className="feed-grid">
-      <section className="feed-stream" aria-label="Incident feed">
-        <header className={styles.sectionHead}><h2>Priority queue</h2>
-          {onIntake ? <button type="button" className={styles.mediaLink} onClick={() => onIntake('media')}><Video aria-hidden="true"/>Add media</button> :
-            <Link className={styles.mediaLink} href="/intake?mode=media"><Video aria-hidden="true"/>Add media</Link>}
-        </header>
-        <div className={styles.lanes} role="group" aria-label="Incident filters">
-          {lanes.map(lane => {
-            const Icon = lane.value === 'food_water' ? UtensilsCrossed : lane.value === 'rescue_evacuation' ? LifeBuoy : null;
-            return <button type="button" key={lane.value} className={styles.lane} data-lane={lane.value}
-              aria-pressed={filter === lane.value} aria-label={lane.label} onClick={() => chooseFilter(lane.value)}>
-              <span className={styles.ring}>{Icon ? <Icon aria-hidden="true"/> : loading ? '—' : active.filter(item => inLane(item, lane.value)).length}
-                {filter === lane.value && <Check className={styles.laneCheck} aria-hidden="true"/>}
-              </span><span>{lane.label}</span>
-            </button>;
-          })}
-        </div>
-        <div className="filter-row">
-          <label className="search-input"><Search aria-hidden="true"/><span className="sr-only">Search incidents</span>
-            <input type="search" placeholder="Search place, report or need" maxLength={200} value={query} onChange={event => {setQuery(event.target.value); setSelectedId(null);}}/>
-          </label>
-          <select className="select-input" aria-label="Filter by need domain" value={domain} onChange={event => {setDomain(event.target.value as NeedDomain | ''); setSelectedId(null);}}>
-            <option value="">Every need</option>{NEED_DOMAINS.map(value => <option key={value} value={value}>{needNames[value]}</option>)}
-          </select>
-        </div>
+    <div className={styles.toolbar}>
+      <div className={styles.lanes} role="group" aria-label="Incident filters">
+        {lanes.map(lane => <button type="button" key={lane.value} aria-pressed={filter === lane.value} aria-label={lane.label} onClick={() => chooseFilter(lane.value)}>
+          {lane.value === 'all' ? 'All reports' : lane.label}
+        </button>)}
+      </div>
+      <label className={styles.search}><Search aria-hidden="true"/><span className="sr-only">Search incidents</span>
+        <input type="search" placeholder="Search reports" maxLength={200} value={query} onChange={event => {setQuery(event.target.value); setSelectedId(null);}}/>
+      </label>
+      <select className={styles.select} aria-label="Filter by need domain" value={domain} onChange={event => {setDomain(event.target.value as NeedDomain | ''); setSelectedId(null);}}>
+        <option value="">Every need</option>{NEED_DOMAINS.map(value => <option key={value} value={value}>{needNames[value]}</option>)}
+      </select>
+    </div>
+    <div className={styles.grid}>
+      <section className={styles.stream} aria-label="Incident feed">
         <div className={styles.resultLine}><span role="status">{loading ? 'Loading reports…' : visible.length + (visible.length === 1 ? ' incident in view' : ' incidents in view')}</span>
           {(filter !== 'all' || query || domain) && <button type="button" onClick={resetFilters}>Clear filters</button>}
+          <button type="button" className={styles.focus} disabled={!visible.length || loading} onClick={() => {
+            setSelectedId(position >= 0 && selected ? selected.id : visible[0].id);
+            setOverlay('focus');
+          }}><Focus aria-hidden="true"/>Focus view</button>
         </div>
         {(workspace.stats?.unassessed ?? 0) > unassessed && filter !== 'unassessed' &&
           <button type="button" className="arrival-button" onClick={() => chooseFilter('unassessed')}><Inbox aria-hidden="true"/>{workspace.stats?.unassessed ?? unassessed} awaiting severity assessment</button>}
         {pending.length > 0 && <button type="button" className="arrival-button" onClick={workspace.showArrivals}><ArrowDown aria-hidden="true"/>Show new arrivals ({pending.length})</button>}
         {error && <div className="error-notice" role="alert">{error}<button onClick={() => void workspace.reload()}>Retry</button></div>}
         {loading ? <div className="loading-state"><LoaderCircle className="spin" aria-hidden="true"/>Opening your incident feed…</div> :
-          visible.length ? <div className="incident-list">{visible.map(item => <IncidentCard key={item.id} incident={item}
-            selected={item.id === selected?.id} onReview={() => openReview(item)}/>)}</div> :
+          visible.length ? <div className={styles.list}>{visible.map((item, index) => <IncidentCard key={item.id} incident={item}
+            lead={index === 0} demo={demo} onReview={() => openReview(item)}/>)}</div> :
           <div className="empty-state"><Inbox aria-hidden="true"/><strong>No incidents in this view.</strong>
             <p>{filter !== 'all' || query || domain ? 'Try another filter or search term.' : 'New reports will appear here.'}</p></div>}
         {workspace.nextCursor && <Button variant="outline" disabled={paging} onClick={() => void loadMore()}>{paging ? 'Loading…' : 'Load more incidents'}</Button>}
       </section>
-      <aside className="review-rail" ref={rail} tabIndex={-1} aria-label="Review desk">
-        <header className={styles.sectionHead}><h2>Review desk</h2><span className={styles.operator}><span/>{profile.displayName}</span></header>
-        {detail && !overlay ? detail : <div className="empty-state"><ClipboardCheck aria-hidden="true"/><strong>Select a report to review its evidence.</strong></div>}
+      <aside className={styles.sidebar} aria-label="Queue tools">
+        <section className={styles.queue}>
+          <header><ListOrdered aria-hidden="true"/><h2>Priority queue</h2></header>
+          <ol>{visible.slice(0, 4).map((item, index) => <li key={item.id}><button type="button" onClick={() => openReview(item)}>
+            <span className={styles.ordinal}>{String(index + 1).padStart(2, '0')}</span>
+            <span className={styles.queueEntry}><strong>{item.title}</strong><small>{item.reports[0]?.reportedLocation || 'Location unknown'}</small></span>
+            <ArrowUpRight aria-hidden="true"/>
+          </button></li>)}</ol>
+          {!visible.length && <p>{loading ? 'Loading…' : 'No matching reports'}</p>}
+
+        </section>
+        <OperationalOverview stats={workspace.stats} incidents={incidents} demo={demo} loading={loading}/>
       </aside>
     </div>
     {overlay === 'focus' && <Modal title="Focus view" onClose={() => setOverlay(null)} wide>
@@ -198,7 +184,7 @@ export function Dashboard({onIntake}: {onIntake?: (mode: 'text' | 'media') => vo
           <button type="button" aria-label="Previous report" disabled={position <= 0} onClick={() => setSelectedId(visible[position - 1].id)}><ArrowLeft aria-hidden="true"/></button>
           <button type="button" aria-label="Next report" disabled={position < 0 || position + 1 >= visible.length} onClick={() => setSelectedId(visible[position + 1].id)}><ArrowRight aria-hidden="true"/></button>
         </div>
-        <IncidentCard key={selected.id} incident={selected} selected={false} onReview={() => openReview(selected)}/>
+        <IncidentCard key={selected.id} incident={selected} demo={demo} onReview={() => openReview(selected)}/>
       </div> : <p className="modal-content">This report is no longer available.</p>}
     </Modal>}
     {overlay === 'review' && <Modal title="Review incident" onClose={() => setOverlay(null)}>{detail ?? <p className="modal-content">This report is no longer available.</p>}</Modal>}

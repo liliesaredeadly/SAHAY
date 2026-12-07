@@ -3,13 +3,13 @@ import {createContext,useCallback,useContext,useEffect,useRef,useState,type Reac
 import {X} from 'lucide-react';
 import type {LanguagePreference} from '../domains/reporting/regions';
 import {maskPii, maskStrings} from '../lib/security/pii';
-import type {AuditEntry,Incident,NeedStatus,Profile} from '../types/domain';
+import type {AuditEntry,Incident,MediaAsset,NeedStatus,Profile} from '../types/domain';
 import {mergeIncidents,sortIncidents,type IncidentFeed} from '../hooks/incident-feed';
 import {useRealtime} from '../hooks/use-realtime';
 import {request,ApiError,errorMessage} from '../hooks/api';
 import {Button} from './ui/button';
 import type {OperationalStats as WorkspaceStats} from '../hooks/operational-stats';
-interface WorkspaceValue {profile:Profile;incidents:Incident[];pending:Incident[];loading:boolean;error:string|null;demo:boolean;aiConfigured:boolean|null;busy:boolean;stats:WorkspaceStats|null;nextCursor:string|null;loadOlder:()=>Promise<void>;watchIncident:(id:string|null)=>void;loadFilter:(filter:string)=>Promise<void>;loadIncident:(id:string)=>Promise<Incident>;renameProfile:(name:string)=>Promise<void>;reload:()=>Promise<void>;showArrivals:()=>void;notify:(text:string)=>void;act:(id:string,action:string,changes?:Record<string,unknown>,notes?:string)=>Promise<void>;updateNeed:(id:string,version:number,status:NeedStatus,notes:string)=>Promise<void>;getAudit:(id:string)=>Promise<AuditEntry[]>;linkDuplicate:(id:string,canonicalId:string,notes:string)=>Promise<void>;addDemoReports:(messages:string[],location?:string,languagePreference?:LanguagePreference)=>Incident[];}
+interface WorkspaceValue {profile:Profile;incidents:Incident[];pending:Incident[];loading:boolean;error:string|null;demo:boolean;aiConfigured:boolean|null;busy:boolean;stats:WorkspaceStats|null;nextCursor:string|null;loadOlder:()=>Promise<void>;watchIncident:(id:string|null)=>void;loadFilter:(filter:string)=>Promise<void>;loadIncident:(id:string)=>Promise<Incident>;renameProfile:(name:string)=>Promise<void>;reload:()=>Promise<void>;showArrivals:()=>void;notify:(text:string)=>void;act:(id:string,action:string,changes?:Record<string,unknown>,notes?:string)=>Promise<void>;updateNeed:(id:string,version:number,status:NeedStatus,notes:string)=>Promise<void>;getAudit:(id:string)=>Promise<AuditEntry[]>;linkDuplicate:(id:string,canonicalId:string,notes:string)=>Promise<void>;addDemoReports:(messages:string[],location?:string,languagePreference?:LanguagePreference,files?:File[])=>Incident[];}
 const Context=createContext<WorkspaceValue|null>(null);
 export const useWorkspace=()=>{const value=useContext(Context);if(!value)throw new Error('Workspace context is unavailable.');return value;};
 export function WorkspaceProvider({profile:initialProfile,children,demo=false,initialIncidents=[]}:{profile:Profile;children:ReactNode;demo?:boolean;initialIncidents?:Incident[]}){
@@ -109,7 +109,36 @@ export function WorkspaceProvider({profile:initialProfile,children,demo=false,in
  });
  const getAudit=async(id:string)=>demo?demoAudit.current[id]??[]:(await request<{entries:AuditEntry[]}>(`/api/incidents/${encodeURIComponent(id)}/audit`)).entries;
  const linkDuplicate=async(id:string,canonicalId:string,notes:string)=>mutate(async()=>{const incident=feedRef.current.items.find(item=>item.id===id);if(!incident)throw new Error('Incident not found.');if(demo){recordAudit(id,'duplicate_linked',notes);replace({...incident,duplicateCandidateIds:incident.duplicateCandidateIds.filter(value=>value!==canonicalId),version:incident.version+1});}else{await request(`/api/incidents/${encodeURIComponent(id)}/duplicate`,{method:'POST',body:JSON.stringify({version:incident.version,canonicalId,notes})});await reload();}notify('Duplicate relationship recorded. Sources remain intact; people counts are not combined.');});
- const addDemoReports=(messages:string[],location?:string,languagePreference?:LanguagePreference)=>{location=maskPii(location?.trim()??'');const now=new Date().toISOString();const incidents:Incident[]=messages.map(text=>{const id=crypto.randomUUID();return{id,title:'New synthetic report · Unassessed',disasterDomain:null,severity:null,verificationStatus:'needs_verification',status:'active',reportedLocation:location?.trim()||null,locationVerified:false,latitude:null,longitude:null,affectedPeople:null,injuries:null,confidence:null,explanation:'Synthetic text intake. No model analysis is simulated; assess the preserved source manually.',flags:['synthetic_demo','unassessed'],needs:[],reports:[{id:crypto.randomUUID(),incidentId:id,...languagePreference,originalText:maskPii(text),reportedLocation:location?.trim()||null,createdAt:now,channel:'simulation',processingStatus:'failed',language:[],normalizedText:null,media:[],error:'Demo mode does not call a model. Manual assessment is available.'}],suggestions:[],evidence:[],duplicateCandidateIds:[],createdAt:now,updatedAt:now,version:1};});setFeed(current=>({...current,items:sortIncidents([...incidents,...current.items])}));notify('Synthetic reports added to browser state only. All facts remain unassessed.');return incidents;};
+ const previewUrls = useRef(new Set<string>());
+ useEffect(() => {
+  const urls = previewUrls.current;
+  return () => {urls.forEach(url => URL.revokeObjectURL(url)); urls.clear();};
+ }, []);
+ const addDemoReports = (messages: string[], location?: string, languagePreference?: LanguagePreference, files: File[] = []) => {
+  const place = maskPii(location?.trim() ?? '') || null;
+  const now = new Date().toISOString();
+  const incidents = messages.map((text): Incident => {
+   const id = crypto.randomUUID(), reportId = crypto.randomUUID();
+   const media = files.map((file): MediaAsset => {
+    const playbackUrl = URL.createObjectURL(file);
+    previewUrls.current.add(playbackUrl);
+    return {id: crypto.randomUUID(), reportId, filename: maskPii(file.name), mime: file.type, bytes: file.size,
+     kind: file.type.startsWith('video/') ? 'video' : file.type.startsWith('image/') ? 'image' : 'audio',
+     status: 'ready', durationSeconds: null, playbackUrl, transcript: null, error: null};
+   });
+   return {id, title: 'New synthetic report · Unassessed', disasterDomain: null, severity: null,
+    verificationStatus: 'needs_verification', status: 'active', reportedLocation: place, locationVerified: false,
+    latitude: null, longitude: null, affectedPeople: null, injuries: null, confidence: null,
+    explanation: 'A human assessment is required for this new synthetic source.', flags: ['synthetic_demo','unassessed'],
+    needs: [], reports: [{id: reportId, incidentId: id, ...languagePreference, originalText: maskPii(text),
+     reportedLocation: place, createdAt: now, channel: 'simulation', processingStatus: 'failed', language: [],
+     normalizedText: null, media, error: 'Demo mode does not call a model. Manual assessment is available.'}],
+    suggestions: [], evidence: [], duplicateCandidateIds: [], createdAt: now, updatedAt: now, version: 1};
+  });
+  setFeed(current => ({...current, items: sortIncidents([...incidents, ...current.items])}));
+  notify('Synthetic reports added to this session.');
+  return incidents;
+ };
  const value:WorkspaceValue={profile,incidents:feed.items,pending:feed.pending,loading,error,demo,aiConfigured,busy,stats,nextCursor,loadOlder,watchIncident,loadFilter,loadIncident,renameProfile,reload,showArrivals:()=>setFeed(current=>({...current,items:sortIncidents([...current.pending,...current.items]),pending:[]})),notify,act,updateNeed,getAudit,linkDuplicate,addDemoReports};
  return <Context.Provider value={value}>{children}{toast&&<div className="toast-message" role="status"><span>{toast}</span><Button variant="ghost" size="icon" aria-label="Dismiss notification" onClick={()=>setToast(null)}><X aria-hidden="true"/></Button></div>}</Context.Provider>;
 }

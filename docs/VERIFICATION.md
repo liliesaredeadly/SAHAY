@@ -8,7 +8,7 @@ Verified on Windows with Node 22.14.0. All data and media used in tests are synt
 - Development-only debugging is allowed by CSP; production excludes eval. Both policy branches have regression tests.
 - Next.js 16.5 production Webpack build passed; protected routes render dynamically.
 - The public synthetic preview is `/demo`; operational routes redirect to `/setup` without Supabase configuration.
-- The Chrome suite runs seven scenarios on each of two profiles, desktop and Pixel 7. All **14 checks passed** against the production build. Coverage includes regional-language views beside original reports, Focus view pagination, returning keyboard focus, nested dialogs, filtering by need name, opening media intake, the review desk, and mobile navigation at 320 pixels with reduced motion enabled.
+- The Chrome suite runs eight scenarios on each of two profiles, desktop and Pixel 7. All **16 checks passed** against the production build. Coverage includes regional-language readings, Focus view pagination, keyboard focus, nested review dialogs, filtering by need name and navigation at 320 pixels with reduced motion. Both profiles played the labelled demo clip and submitted a local video, returned to its feed card and verified that playback advanced after a single click.
 - The original workflows are also exercised, including chart expansion, independent need resolution, protected-route redirects, unconfigured sign-in and secret-free health/configuration responses. Desktop and mobile screenshots were inspected locally.
 - Production dependency audit found zero known vulnerabilities at verification time.
 

@@ -2,11 +2,11 @@
 
 import Link from 'next/link';
 import {usePathname} from 'next/navigation';
-import {ChevronRight, FlaskConical, History, LayoutGrid, LifeBuoy, Map, Plus, ShieldCheck, UserRound} from 'lucide-react';
+import {FlaskConical, History, LayoutGrid, Map, Plus, ShieldCheck, UserRound} from 'lucide-react';
 import {DISCLAIMER} from '../types/domain';
 import {useWorkspace} from './workspace-provider';
 import {Brand} from './brand';
-import {humanise, initials} from './domain-format';
+import {initials} from './domain-format';
 import {Button} from './ui/button';
 import './workspace.css';
 
@@ -28,7 +28,6 @@ export function WorkspaceShell({children, demoView, onDemoNavigate}: {
   const {profile, demo} = useWorkspace();
   const pathname = usePathname();
   const active = demoView ?? (pathname.split('/')[1] || 'dashboard');
-  const currentLabel = navigation.find(item => item.view === active)?.label ?? humanise(active);
 
   function navItem(item: typeof navigation[number], mobile = false) {
     const {view, label, short, Icon} = item;
@@ -52,33 +51,21 @@ export function WorkspaceShell({children, demoView, onDemoNavigate}: {
 
   return <>
     <a className="skip-link" href="#workspace-content">Skip to workspace</a>
-    <div className="app-shell">
-      <aside className="side-nav">
+    <div className="app-shell dispatch-shell" data-feed={active === 'dashboard'}>
+      <header className="field-nav"><div className="field-nav-inner">
         {demo ? <button className="brand-home" aria-label="Sahay home" onClick={() => onDemoNavigate?.('dashboard')}><Brand/></button> :
           <Link href="/dashboard" aria-label="Sahay home"><Brand/></Link>}
         <nav aria-label="Workspace navigation">{navigation.slice(0, 4).map(item => navItem(item))}</nav>
-        {createButton()}
-        <div className="nav-bottom">
-          {navItem(navigation[4])}
-          <div className="side-session"><div className="avatar">{initials(profile.displayName)}</div>
-            <div><strong>{profile.displayName}</strong><small>{humanise(profile.role)}</small></div>
-          </div>
+        <div className="field-account">
+          {demo ? <Link href="/setup" className="workspace-mode"><FlaskConical aria-hidden="true"/>Synthetic demo</Link> :
+            <Link href="/trust" className="workspace-mode"><ShieldCheck aria-hidden="true"/>Private workspace</Link>}
+          {demo ? <button type="button" className="profile-disc" aria-label="Profile & access" onClick={() => onDemoNavigate?.('profile')}>{initials(profile.displayName)}</button> :
+            <Link className="profile-disc" href="/profile" aria-label="Profile & access">{initials(profile.displayName)}</Link>}
+          {active !== 'dashboard' && createButton()}
         </div>
-      </aside>
-      <div className="app-stage">
-        <header className="utility-bar">
-          <div className="breadcrumb"><LifeBuoy aria-hidden="true"/><span>Control room</span><ChevronRight aria-hidden="true"/><strong>{currentLabel}</strong></div>
-          <div className="mobile-brand"><Brand/></div>
-          <div className="utility-actions">
-            {demo ? <span className="demo-pill"><FlaskConical aria-hidden="true"/>Synthetic demo</span> : <span className="connection-pill">Private workspace</span>}
-            <Button asChild variant="ghost" size="sm"><Link href={demo ? '/setup' : '/trust'}>{demo ? 'Connect workspace' : 'About this prototype'}<ChevronRight aria-hidden="true"/></Link></Button>
-          </div>
-        </header>
-        <div className="safety-banner"><ShieldCheck aria-hidden="true"/>
-          <span>Decision-support prototype · No emergency service or dispatch{demo && ' · Synthetic reports only'}</span>
-        </div>
-        <main className="workspace-main" id="workspace-content" tabIndex={-1}>{children}<p className="disclaimer">{DISCLAIMER}</p></main>
-      </div>
+      </div></header>
+      <div className="field-safety"><ShieldCheck aria-hidden="true"/>Decision-support prototype · No emergency service or dispatch</div>
+      <main className="workspace-main" id="workspace-content" tabIndex={-1}>{children}<p className="disclaimer">{DISCLAIMER}</p></main>
     </div>
     <nav className="mobile-bottom" aria-label="Mobile workspace navigation">
       {navItem(navigation[0], true)}{navItem(navigation[1], true)}{createButton(true)}
