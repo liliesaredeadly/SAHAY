@@ -1,0 +1,40 @@
+.app-shell {
+  --bg: #0c161c;
+  --nav: #0a1318;
+  --card: #132129;
+  --ink: #f0f0e9;
+  --muted: #b1c1c7;
+  --line: #35464c;
+  background: var(--bg);
+  color: var(--ink);
+}
+.app-shell .side-nav { border-color: #2a3a40; }
+.side-nav .brand-home { background: none; border: 0; padding: 0; text-align: left; }
+.app-shell .brand-mark { background: #d9b380; color: #152127; border-color: #ecc89a; }
+.app-shell .brand small { color: #acb9bb; }
+.app-shell .side-nav nav { margin-top: 42px; }
+.side-nav .side-link { color: #bac8cc; }
+.side-nav .side-link.active { color: #ffe0b2; background: #292a25; border-color: #5d5443; }
+.side-nav .side-link:hover { background: #1d2a30; }
+.side-nav .nav-create { background: #dabb92; color: #172024; border-color: #e6c99f; }
+.side-nav .nav-create:hover { background: #f0d2ab; }
+.app-shell .utility-bar { height: 55px; background: #101c22; border-color: #2a3941; }
+.app-shell .breadcrumb svg { width: 14px; height: 14px; }
+.app-shell .demo-pill { text-transform: uppercase; letter-spacing: .09em; color: #efd2a7; }
+.app-shell .safety-banner { background: #121f24; color: #b2c4c7; border-color: #283b42; font-size: 11px; }
+.app-shell .workspace-main { padding-top: 20px; }
+.app-shell .disclaimer { font-size: 11px; color: #a5b5bb; }
+.mobile-bottom .new-report { align-self: center; }
+.app-shell .avatar { color: #d7e4e3; background: #23363c; border-color: #40595d; }
+.app-shell .side-session { border-color: #35474b; }
+.app-shell .workspace-main:focus { outline: none; }
+.app-shell .side-nav .side-link:focus-visible, .mobile-bottom :focus-visible { outline-color: #e5bc8c; }
+
+@media (max-width: 760px) {
+  .app-shell .workspace-main { padding-top: 14px; }
+  .app-shell .safety-banner { font-size: 10px; }
+  nav.mobile-bottom { background: #0e1a20f5; border-color: #35454b; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  .mobile-bottom a, .mobile-bottom button { min-width: 44px; min-height: 44px; color: #acc1c6; font-size: 10px; }
+  .mobile-bottom .active { color: #f5cf9b; }
+  .mobile-bottom .new-report { color: #192226; background: #e9c496; border-color: #f1d4b0; }
+}

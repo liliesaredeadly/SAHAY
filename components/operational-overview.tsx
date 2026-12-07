@@ -40,10 +40,10 @@ export function OperationalOverview({stats,incidents,demo,loading}:{stats:Operat
     <div className={`stat-icon ${metric.colour}`}><metric.Icon aria-hidden="true"/></div><div><strong>{countText(metric.value)}</strong><span>{metric.label}</span></div>
    </div>)}
   </section>
-  <p className={styles.scope}><strong>{demo?'Synthetic · All browser-session scenarios':'Global database statistics · All records you can access'}</strong><span>Reports count preserved sources. Awaiting assistance counts unresolved needs in active incidents.</span></p>
   <details className={styles.overview}>
    <summary className={styles.summary}><ChartNoAxesCombined aria-hidden="true"/><span>Operational overview</span><span className={styles.summaryHint}>Priority, disaster and humanitarian need distributions</span><ChevronDown className={styles.chevron} aria-hidden="true"/></summary>
    <div className={styles.content}>
+    <p className={styles.scope}><strong>{demo?'Synthetic · All browser-session scenarios':'Global database statistics · All records you can access'}</strong><span>Reports count preserved sources. Awaiting assistance counts unresolved needs in active incidents.</span></p>
     <p className={styles.explanation}>{demo?'These distributions are derived from every synthetic scenario in this browser session. They do not describe real incidents.':'These distributions use access-scoped database totals, including records beyond the loaded feed page.'} Each bar shows a count, scaled within its own distribution. Unknown severity stays unassessed.</p>
     <div className={styles.distributions}>
      <Distribution title="Incident priority" description="Overall severity S0–S4. Per-need urgency remains independent." listName="Incident priority distribution" unit="incidents" categories={[...Object.entries(severityNames).map(([key,label])=>({key,label:`${key} · ${label}`})),{key:'unknown',label:'Unassessed'}]} data={data?.severity} loading={loading} colour={styles.severity}/>

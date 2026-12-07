@@ -34,3 +34,33 @@
 @media(max-width:760px){.metricGrid.metricGrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.metricGrid .metric{padding:13px 11px}.metricGrid .metric strong{font-size:23px}.metricGrid .metric span{font-size:9px;line-height:1.6}.scope{font-size:9px;gap:3px;margin-bottom:15px}.scope>span{display:block;width:100%}.overview{margin-bottom:24px}.summary{padding:12px 13px;font-size:11px;gap:8px}.summaryHint{display:none}.content{padding:16px}.distributions{grid-template-columns:1fr;gap:24px}.chart+.chart{border-top:1px solid #253b57;padding-top:20px}.chartCaption{min-height:0;font-size:10px;margin-bottom:14px}.rowLabel,.rowCount{font-size:11px}.rows{gap:12px}.track{height:6px}.explanation{font-size:10px}}
 @media(max-width:360px){.metricGrid.metricGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.summary .chevron{transition:none}}
+
+.metricGrid.metricGrid {
+  grid-template-columns: repeat(6, minmax(0,1fr));
+  gap: 0;
+  margin: 0;
+  border: 1px solid #34454b;
+  border-radius: 12px 12px 0 0;
+  background: #142128;
+}
+.metricGrid .metric {
+  position: relative; display: block; padding: 13px 14px;
+  border: 0; border-radius: 0; background: transparent;
+}
+.metricGrid .metric + .metric { border-left: 1px solid #34454b; }
+.metricGrid .metric > div:first-child { display: none; }
+.metricGrid .metric strong { font: 400 28px/1.12 Georgia, serif; color: #f6eddd; }
+.metricGrid .metric span { color: #bdcacc; font-size: 11px; line-height: 1.4; }
+.overview { margin-bottom: 17px; background: #101d23; border-color: #34454b; border-top: 0; border-radius: 0 0 12px 12px; }
+.summary { min-height: 44px; color: #d9d9cb; }
+.summary > svg { color: #d9be97; }
+.summaryHint { color: #a6b9bf; font-size: 11px; }
+.scope { color: #aabec1; font-size: 11px; }
+@media (max-width: 760px) {
+  .metricGrid.metricGrid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .metricGrid .metric { padding: 9px 11px; }
+  .metricGrid .metric:nth-child(4) { border-left: 0; }
+  .metricGrid .metric:nth-child(n+4) { border-top: 1px solid #34454b; }
+  .metricGrid .metric strong { font-size: 22px; }
+  .metricGrid .metric span { font-size: 10px; }
+}

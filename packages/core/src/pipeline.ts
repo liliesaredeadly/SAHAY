@@ -1,3 +1,5 @@
+import {maskPii} from './pii';
+export {maskPii} from './pii';
 import { EXTRACTOR_PROMPT, POLICY_VERSIONS, RESOURCE_CATALOG } from './prompts';
 import { EXTRACTION_JSON_SCHEMA, ExtractionValidationError, INJECTION_PATTERN, evidenceContexts, validateExtraction } from './schema';
 import type { AIProvider, Extraction, PipelineInput, PipelineResult, Priority, Report, StageTrace, Suggestion } from './types';
@@ -8,20 +10,6 @@ export class PipelineError extends Error {
     super(({ provider_unconfigured: 'AI is not configured. Manual review is available.', provider_failed: 'AI processing failed. Manual review is available.', invalid_extraction: 'AI returned invalid structured output. Manual review is available.', unsupported_video: 'The configured AI provider does not support video. Manual review is available.', invalid_input: 'The pipeline input is invalid. Manual review is available.' })[code]);
     this.name = 'PipelineError';
   }
-}
-
-/** Pattern masking is intentionally limited; submit synthetic data only. */
-export function maskPii(text: string): string {
-  return text
-    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[EMAIL]')
-    .replace(/\b\d{4}[ -]?\d{4}[ -]?\d{4}\b/g, '[ID]')
-    .replace(/\b[A-Z]{5}\d{4}[A-Z]\b/gi, '[ID]')
-    .replace(/((?:passport|voter\s*id|national\s*id|identifier|id\s*number)\s*[:#-]?\s*)[A-Z0-9-]{6,20}\b/gi, '$1[ID]')
-    .replace(/(?<!\d)(?:\+?91[ -]?)?[6-9]\d{4}[ -]?\d{5}(?!\d)/g, '[PHONE]')
-    .replace(/(?<!\d)(?:\+\d{1,3}[ -]?)?(?:\(?\d{3}\)?[ -])\d{3}[ -]\d{4}(?!\d)/g, '[PHONE]')
-    .replace(/((?:\bphone|\bmobile|\btel|\bcontact|\bcall|फोन|मोबाइल|ফোন)\s*[:#-]?\s*)\+?(?:\d[ -]?){6,14}\d(?!\d)/gi, '$1[PHONE]')
-    .replace(/(?<!\d)\d{10,11}(?!\d)/g, '[PHONE]')
-    .replace(/((?:\bname|नाम|নাম)\s*:\s*)[^;\n,.]+/gi, '$1[NAME]');
 }
 
 const HISTORICAL = /\b(?:yesterday|last\s+(?:night|week|month|year)|earlier|previously|drill|simulation|hypothetical|pretend|he said|she said|quoted|would|might happen)\b|बीते|कल\s|अभ्यास|গতকাল|মহড়া/i;

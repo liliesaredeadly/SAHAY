@@ -30,7 +30,7 @@ it('refreshes a conflicted report and requires the operator to review the latest
   if(path.startsWith('/api/reports?'))return new Response(JSON.stringify({reports:[latest],nextCursor:null,total:1,revision:1,counts:{critical:1,high:0,medium:0,low:0,unassessed:0,needsVerification:1,video:0}}));
   throw new Error(`Unexpected API request ${path} ${init?.method??'GET'}`);
  });
- render(<App/>);
+ await act(async () => { render(<App/>); });
  await screen.findAllByText('School roof. Six people need a boat.');
  fireEvent.click(screen.getByRole('button',{name:'Save report'}));
  expect(await screen.findByRole('status')).toHaveTextContent('changed');
@@ -48,7 +48,7 @@ it('keeps a manually assessed intake selected when a background refresh moves it
   if(path.startsWith('/api/reports?'))return new Response(JSON.stringify({reports:latest.priority==='unassessed'?[latest]:[],nextCursor:null,total:1,revision:latest.version,counts:{critical:0,high:latest.priority==='high'?1:0,medium:0,low:0,unassessed:latest.priority==='unassessed'?1:0,needsVerification:1,video:0}}));
   throw new Error(`Unexpected API request ${path}`);
  });
- render(<App/>);
+ await act(async () => { render(<App/>); });
  await screen.findByRole('button',{name:/1 unassessed report/});
  fireEvent.click(screen.getByRole('button',{name:/Intake$/}));
  await screen.findByRole('button',{name:'Edit assessment'});

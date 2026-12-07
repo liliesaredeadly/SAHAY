@@ -1,6 +1,7 @@
 import type { NextConfig } from 'next';
 const config:NextConfig={
   poweredByHeader:false,
+  devIndicators:false,
   serverExternalPackages:['@ffmpeg-installer/ffmpeg','ffprobe-static'],
   async headers(){const developmentEval=process.env.NODE_ENV==='development'?" 'unsafe-eval'":'';return [{source:'/:path*',headers:[
     {key:'X-Content-Type-Options',value:'nosniff'},

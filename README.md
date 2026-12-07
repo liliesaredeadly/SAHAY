@@ -46,6 +46,8 @@ The current Meta adapter uses `POST /v1/chat/completions` with strict structured
 
 ## Features and workflow
 
+On the incident feed, **First in view** opens the first matching report at the review desk. **Focus view** lets an operator read one report at a time and move through the filtered queue. Search covers loaded source text, reported places and need names. Use **Add media** to open capture or upload. In the synthetic demo, attachments are local previews. The river artwork is decorative.
+
 `Extractor → Disaster Classifier → Humanitarian Needs Classifier → Prioritizer → Deduplicator → Resource Planner → Auditor`
 
 Prompts/policies live in `lib/ai/` and `lib/intelligence/`, with explicit versions and an honest model-versus-policy trace. The pipeline makes a bounded structured extraction request; deterministic evidence checks and policy stages avoid seven serial AI calls. Unknown fields remain null. Quotes support claims; ambiguous evidence stays marked for verification. Low confidence does not downgrade high danger.

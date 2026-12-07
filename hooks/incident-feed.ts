@@ -1,6 +1,13 @@
 import type {Incident} from '../types/domain';
 export interface IncidentFeed {items:Incident[];pending:Incident[];initialized:boolean}
-export function sortIncidents(items:Incident[]):Incident[]{const rank=(incident:Incident)=>Math.min(urgencyRank(incident.severity),...(incident.needs??[]).filter(need=>need.status!=='RESOLVED').map(need=>urgencyRank(need.urgency)),5);return [...items].sort((a,b)=>rank(a)-rank(b)||(a.createdAt??'').localeCompare(b.createdAt??'')||a.id.localeCompare(b.id));}
+export function queueRank(incident: Incident): number {
+  const openNeeds = (incident.needs ?? []).filter(need => need.status !== 'RESOLVED');
+  return Math.min(urgencyRank(incident.severity), ...openNeeds.map(need => urgencyRank(need.urgency)));
+}
+export function sortIncidents(items: Incident[]): Incident[] {
+  return [...items].sort((a, b) => queueRank(a) - queueRank(b) ||
+    (b.createdAt ?? '').localeCompare(a.createdAt ?? '') || b.id.localeCompare(a.id));
+}
 export function mergeIncidents(state:IncidentFeed,incoming:Incident[]):IncidentFeed{
  if(!state.initialized)return {items:sortIncidents(incoming),pending:[],initialized:true};
  const byId=new Map(incoming.map(incident=>[incident.id,incident]));

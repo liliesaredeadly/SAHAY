@@ -8,13 +8,13 @@ Verified on Windows with Node 22.14.0. All data and media used in tests are synt
 - Development-only debugging is allowed by CSP; production excludes eval. Both policy branches have regression tests.
 - Next.js 16.5 production Webpack build passed; protected routes render dynamically.
 - The public synthetic preview is `/demo`; operational routes redirect to `/setup` without Supabase configuration.
-- All **six desktop and Pixel 7 Chrome tests passed** after the final build. They cover rendering, accessible chart expansion, no horizontal overflow, one-need resolution leaving another need open, setup redirects, disabled unconfigured login, and secret-free health/configuration responses.
-- Desktop and mobile screenshots were inspected locally. The same six browser checks also passed against the development server after allowing for cold compilation.
+- The Chrome suite runs six scenarios on each of two profiles, desktop and Pixel 7. All **12 checks passed** against development and production servers. Coverage includes Focus view pagination, returning keyboard focus, nested dialogs, filtering by need name, opening media intake, the review desk, and mobile navigation at 320 pixels with reduced motion enabled.
+- The original workflows are also exercised, including chart expansion, independent need resolution, protected-route redirects, unconfigured sign-in and secret-free health/configuration responses. Desktop and mobile screenshots were inspected locally.
 - Production dependency audit found zero known vulnerabilities at verification time.
 
 ## Automated safeguards
 
-The final complete Vitest run passed **314 tests across 32 files**. The final production build also passed after the dashboard overview and urgency-ordered resource suggestions were added.
+The complete Vitest run passed **318 tests across 33 files**. Feed regressions cover database ordering for tied priorities, late pagination responses after a filter change, PII masking in synthetic intake, and invalidating verified coordinates when an operator edits a place.
 
 Coverage includes exact source grounding, multilingual/mixed-language fixtures, null unknowns, malformed model responses, prompt injection, independent urgency/severity, visual provenance, conservative duplicate detection, private media, real synthetic FFmpeg processing, ASR format boundaries, durable retries, stale-worker fencing, call budgets, bulk idempotency, role boundaries, source immutability and independent resolution.
 
