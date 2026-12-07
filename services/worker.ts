@@ -3,7 +3,7 @@ import {createClient} from '@supabase/supabase-js';
 import {randomUUID} from 'node:crypto';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {createProvider} from '../packages/core/src/provider';
+import {createProvider} from '../domains/intelligence/provider';
 import {processJob,type ClaimedJob} from './process-job';
 
 function limit(value:string|undefined,fallback:number,max:number){if(!value?.trim())return fallback;const parsed=Number(value);return Number.isFinite(parsed)?Math.max(1,Math.min(max,Math.trunc(parsed))):fallback;}

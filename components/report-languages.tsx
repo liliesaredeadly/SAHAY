@@ -1,7 +1,7 @@
 import {useEffect, useState} from 'react';
 import {request} from '../hooks/api';
 import type {OriginalReport} from '../types/domain';
-import {isOutputLanguage, isRegion, languageNames, regions, translationTargets, type LanguagePreference, type ReportTranslations} from '../lib/languages/regions';
+import {isOutputLanguage, isRegion, languageNames, regions, translationTargets, type LanguagePreference, type ReportTranslations} from '../domains/reporting/regions';
 
 export function TranslationFields({value, onChange, disabled, bulk}: {
   value: LanguagePreference; onChange: (next: LanguagePreference) => void; disabled: boolean; bulk: boolean;

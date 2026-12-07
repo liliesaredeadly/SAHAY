@@ -2,7 +2,7 @@ import {z} from 'zod';
 import type {AIProvider} from '../../packages/core/src/types';
 import {maskPii} from '../../packages/core/src/pii';
 import {INJECTION_PATTERN} from '../../packages/core/src/schema';
-import {languageNames, translationTargets, type LanguagePreference, type OutputLanguage, type ReportTranslations} from '../languages/regions';
+import {languageNames, translationTargets, type LanguagePreference, type OutputLanguage, type ReportTranslations} from '../reporting/regions';
 
 export const TRANSLATION_VERSION = 'report-translation/1.0';
 // Catch obvious copy-through for targets with a predictable display script.

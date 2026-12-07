@@ -1,4 +1,4 @@
-import type {LanguagePreference, ReportTranslations} from '../lib/languages/regions';
+import type {LanguagePreference, ReportTranslations} from '../domains/reporting/regions';
 export const DISASTERS = ['flood','cyclone','fire','earthquake','landslide','infrastructure','other'] as const;
 export const NEED_DOMAINS = ['food_water','rescue_evacuation','medical','life_safety','shelter','missing_persons','vulnerable_population','utilities','sanitation','other'] as const;
 export type DisasterDomain = typeof DISASTERS[number];

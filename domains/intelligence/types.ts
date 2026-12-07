@@ -1,6 +1,6 @@
 import type { DisasterDomain, Evidence, NeedDomain, Severity, Urgency } from '../../types/domain';
 import type { ProviderImage } from '../../packages/core/src/types';
-import type {RegionCode} from '../languages/regions';
+import type {RegionCode} from '../reporting/regions';
 
 export interface IntelligenceInput { text: string; reportedLocation?: string | null; images?: ProviderImage[]; transcript?: string | null; mediaDurationSeconds?: number | null }
 export interface ClassifiedNeed { domain: NeedDomain; title: string; urgency: Urgency | null; confidence: number | null; explanation: string; evidence: Evidence[] }

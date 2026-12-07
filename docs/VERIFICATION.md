@@ -8,17 +8,17 @@ Verified on Windows with Node 22.14.0. All data and media used in tests are synt
 - Development-only debugging is allowed by CSP; production excludes eval. Both policy branches have regression tests.
 - Next.js 16.5 production Webpack build passed; protected routes render dynamically.
 - The public synthetic preview is `/demo`; operational routes redirect to `/setup` without Supabase configuration.
-- The Chrome suite runs six scenarios on each of two profiles, desktop and Pixel 7. All **12 checks passed** against development and production servers. Coverage includes Focus view pagination, returning keyboard focus, nested dialogs, filtering by need name, opening media intake, the review desk, and mobile navigation at 320 pixels with reduced motion enabled.
+- The Chrome suite runs seven scenarios on each of two profiles, desktop and Pixel 7. All **14 checks passed** against the production build. Coverage includes regional-language views beside original reports, Focus view pagination, returning keyboard focus, nested dialogs, filtering by need name, opening media intake, the review desk, and mobile navigation at 320 pixels with reduced motion enabled.
 - The original workflows are also exercised, including chart expansion, independent need resolution, protected-route redirects, unconfigured sign-in and secret-free health/configuration responses. Desktop and mobile screenshots were inspected locally.
 - Production dependency audit found zero known vulnerabilities at verification time.
 
 ## Automated safeguards
 
-The complete Vitest run passed **318 tests across 33 files**. Feed regressions cover database ordering for tied priorities, late pagination responses after a filter change, PII masking in synthetic intake, and invalidating verified coordinates when an operator edits a place.
+The complete Vitest run passed **330 tests across 36 files**. HTTP route tests cover masked bulk submission and replay, version conflicts and role checks during review, and signed playback for ready media. Feed regressions cover database ordering for tied priorities, late pagination responses after a filter change, PII masking in synthetic intake, and invalidating verified coordinates when an operator edits a place.
 
 Coverage includes exact source grounding, multilingual/mixed-language fixtures, null unknowns, malformed model responses, prompt injection, independent urgency/severity, visual provenance, conservative duplicate detection, private media, real synthetic FFmpeg processing, ASR format boundaries, durable retries, stale-worker fencing, call budgets, bulk idempotency, role boundaries, source immutability and independent resolution.
 
-PGlite executes both versioned PostgreSQL migrations. Database tests include 100-message bulk acceptance and exact replay without duplicate rows/jobs/rate usage, private buckets and policies, denial of role escalation, direct-RPC PII masking, canonical-source lifecycle protection, need-based queue ranking, audit records, publication setup and all-needs resolution.
+PGlite executes all three versioned PostgreSQL migrations. Database tests include 100-message bulk acceptance and exact replay without duplicate rows/jobs/rate usage, private buckets and policies, denial of role escalation, direct-RPC PII masking, canonical-source lifecycle protection, need-based queue ranking, audit records, publication setup and all-needs resolution. Translation tests cover regional choices, unavailable languages, changed numeric claims, privacy masks and writes by expired workers.
 
 The evaluation CLI explicitly declined to run without a key and wrote no fabricated metrics.
 

@@ -44,13 +44,17 @@ The current Meta adapter uses `POST /v1/chat/completions` with strict structured
 6. Enable Realtime for the incident, humanitarian-needs and report tables if the project configuration has disabled the migration's publication setup. Changes are still subject to RLS.
 7. Start the worker. Verify a synthetic text report, an upload, a live update, a second user's access denial, a need resolution and an audit trail against the real project.
 
+## Backend domains
+
+The backend is organized by responsibility under [domains/](domains/). Reporting accepts source messages, intelligence assesses and translates them, media handles attachments, and review serves the queue and records operator decisions. See the [domain map and worker workflow](docs/ARCHITECTURE.md#backend-domains) for entry points and ownership.
+
 ## Features and workflow
 
 On the incident feed, **First in view** opens the first matching report at the review desk. **Focus view** lets an operator read one report at a time and move through the filtered queue. Search covers loaded source text, reported places and need names. Use **Add media** to open capture or upload. In the synthetic demo, attachments are local previews. The river artwork is decorative.
 
 `Extractor → Disaster Classifier → Humanitarian Needs Classifier → Prioritizer → Deduplicator → Resource Planner → Auditor`
 
-Prompts/policies live in `lib/ai/` and `lib/intelligence/`, with explicit versions and an honest model-versus-policy trace. The pipeline makes a bounded structured extraction request; deterministic evidence checks and policy stages avoid seven serial AI calls. Unknown fields remain null. Quotes support claims; ambiguous evidence stays marked for verification. Low confidence does not downgrade high danger.
+Prompts and policies live in `domains/intelligence/`, with explicit versions and an honest model-versus-policy trace. The pipeline makes a bounded structured extraction request; deterministic evidence checks and policy stages avoid seven serial AI calls. Unknown fields remain null. Quotes support claims; ambiguous evidence stays marked for verification. Low confidence does not downgrade high danger.
 
 Disaster, need domain and urgency are separate. Each need follows OPEN → ACKNOWLEDGED → IN_PROGRESS → RESOLUTION_PENDING → RESOLVED. Only an authorized human confirms resolution with notes; an incident stays active until all needs are resolved. Optimistic versions and job fencing protect newer reviews from stale work. Resources are suggestions only; there is no automatic dispatch.
 

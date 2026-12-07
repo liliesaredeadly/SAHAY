@@ -1,3 +1,13 @@
 import {z} from 'zod';
-import {authenticated,route,result,dbError,checkOrigin} from '../../../../../lib/security/http';
-export function POST(request:Request,context:{params:Promise<{id:string}>}){return route(async()=>{checkOrigin(request);const {db}=await authenticated();const id=z.uuid().parse((await context.params).id);const {data,error}=await db.rpc('retry_report',{p_report_id:id});dbError(error);return result(data,202);});}
+import {authenticated, checkOrigin, result, route} from '../../../../../lib/security/http';
+import {retryReport} from '../../../../../domains/reporting/intake';
+
+export function POST(request: Request, context: {params: Promise<{id: string}>}) {
+  return route(async () => {
+    checkOrigin(request);
+    const {db} = await authenticated();
+    const id = z.uuid().parse((await context.params).id);
+    const data = await retryReport(db, id);
+    return result(data, 202);
+  });
+}

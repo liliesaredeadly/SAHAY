@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import ffmpeg from '@ffmpeg-installer/ffmpeg';
-import {processAttachment} from '../services/media-processing';
+import {processAttachment} from '../domains/media/processing';
 vi.mock('node:fs/promises',async(original)=>{const actual=await original<typeof import('node:fs/promises')>();return {...actual,readFile:vi.fn(actual.readFile)};});
 let directory:string;beforeAll(async()=>{directory=await mkdtemp(join(tmpdir(),'sahay-new-media-'));});afterAll(async()=>{await rm(directory,{recursive:true,force:true});});
 describe('private multimedia processing',()=>{

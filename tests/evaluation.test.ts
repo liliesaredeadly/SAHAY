@@ -1,6 +1,6 @@
 import {it,expect} from 'vitest';
-import {measure,type LabelledFixture} from '../lib/intelligence/evaluation';
-import type {IntelligenceResult} from '../lib/intelligence/types';
+import {measure,type LabelledFixture} from '../domains/intelligence/evaluation';
+import type {IntelligenceResult} from '../domains/intelligence/types';
 const fixture:LabelledFixture={id:'one',text:'help',location:null,expected:{location:null,people:null,injuries:null,disaster:null,needs:[],severity:null},duplicates:[]};
 const output:IntelligenceResult={languages:[],normalizedText:null,reportedLocation:null,affectedPeople:null,injuries:null,disasterDomain:null,needs:[],severity:null,confidence:null,explanation:'Unknown',flags:['manual_verification_required'],evidence:[],suggestions:[],trace:[],duplicateCandidateIds:[]};
 it('does not report a zero unsupported-claim rate when no factual claims were asserted',()=>{expect(measure([fixture],[output],[[]]).unsupportedClaimRate).toBeNull();});

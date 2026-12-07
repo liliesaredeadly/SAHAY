@@ -1,5 +1,7 @@
 import {describe,it,expect} from 'vitest';
-import {reportInput,reviewInput,mediaInput,needInput} from '../lib/validation/requests';
+import {reportInput} from '../domains/reporting/requests';
+import {reviewInput, needInput} from '../domains/review/requests';
+import {mediaInput} from '../domains/media/requests';
 describe('operator request boundaries',()=>{
  it('preserves absent facts and bounds intake',()=>{expect(reportInput.parse({text:'help'}).reportedLocation).toBeUndefined();expect(reportInput.safeParse({text:'x'.repeat(12001)}).success).toBe(false);expect(reportInput.safeParse({text:'',reportedLocation:'Kolkata'}).success).toBe(true)});
  it('rejects arbitrary fields and excessive uploads',()=>{expect(mediaInput.safeParse({reportId:crypto.randomUUID(),kind:'image',filename:'x.svg',mime:'image/svg+xml',bytes:20}).success).toBe(false);expect(mediaInput.safeParse({reportId:crypto.randomUUID(),kind:'video',filename:'clip.mp4',mime:'video/mp4',bytes:26*1024*1024}).success).toBe(false);expect(reportInput.safeParse({text:'help',role:'administrator'}).success).toBe(false)});

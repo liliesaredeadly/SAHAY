@@ -2,13 +2,13 @@
 import {useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import Link from 'next/link';
 import {Camera,Check,FileAudio,FileText,ImagePlus,Layers,LoaderCircle,Mic,Square,Upload,Video} from 'lucide-react';
-import {uploadAttachment} from '../services/uploads';
+import {uploadAttachment} from '../domains/media/uploads';
 import {request,errorMessage} from '../hooks/api';
 import {validateMedia} from '../hooks/media-validation';
 import {useSourceRecorder} from '../hooks/use-source-recorder';
 import {useWorkspace} from './workspace-provider';
 import {TranslationFields} from './report-languages';
-import type {LanguagePreference} from '../lib/languages/regions';
+import type {LanguagePreference} from '../domains/reporting/regions';
 import {Button} from './ui/button';
 import {Card} from './ui/card';
 import {Input} from './ui/input';

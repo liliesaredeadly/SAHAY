@@ -1,4 +1,4 @@
-import {translationTargets, type ReportTranslations, type RegionCode} from './languages/regions';
+import {translationTargets, type ReportTranslations, type RegionCode} from '../domains/reporting/regions';
 import type {Incident,Profile,NeedDomain,Urgency,Severity} from '../types/domain';
 export const demoProfile:Profile={id:'demo-operator',displayName:'Demo operator',role:'operator'};
 const now='2026-12-07T17:30:00.000Z';

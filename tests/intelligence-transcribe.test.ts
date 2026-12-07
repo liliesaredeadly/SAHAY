@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTranscriber } from '../lib/ai/transcribe';
+import { createTranscriber } from '../domains/media/transcribe';
 
 function wav(): Uint8Array {
   const data = Buffer.alloc(524);

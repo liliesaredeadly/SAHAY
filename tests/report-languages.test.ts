@@ -1,7 +1,7 @@
 import {expect, it, vi} from 'vitest';
-import {translateReport} from '../lib/ai/translate';
-import {regionInPlace, regions, translationTargets} from '../lib/languages/regions';
-import {reportInput} from '../lib/validation/requests';
+import {translateReport} from '../domains/intelligence/translate';
+import {regionInPlace, regions, translationTargets} from '../domains/reporting/regions';
+import {reportInput} from '../domains/reporting/requests';
 import {sourceLanguagesSchema} from '../packages/core/src/schema';
 import type {ProviderInput} from '../packages/core/src/types';
 

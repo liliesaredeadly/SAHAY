@@ -50,6 +50,7 @@
     "components/**/*.tsx",
     "hooks/**/*.ts",
     "lib/**/*.ts",
+    "domains/**/*.ts",
     "services/**/*.ts",
     "types/**/*.ts",
     "proxy.ts",

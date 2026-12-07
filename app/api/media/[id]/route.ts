@@ -1,4 +1,22 @@
 import {z} from 'zod';
-import {authenticated,route,result,dbError,checkOrigin,HttpError} from '../../../../lib/security/http';
-export function GET(_request:Request,context:{params:Promise<{id:string}>}){return route(async()=>{const {db}=await authenticated();const id=z.uuid().parse((await context.params).id);const {data:media,error}=await db.from('media_assets').select('status,processed_path').eq('id',id).maybeSingle();dbError(error);if(!media)throw new HttpError(404,'Media not found.');if(media.status!=='ready'||!media.processed_path)throw new HttpError(409,'This attachment is still being validated or was rejected.');const {data,error:signError}=await db.storage.from('incident-media-processed').createSignedUrl(media.processed_path,120);dbError(signError);return result({url:data?.signedUrl,expiresIn:120});});}
-export function DELETE(request:Request,context:{params:Promise<{id:string}>}){return route(async()=>{checkOrigin(request);const {db}=await authenticated();const id=z.uuid().parse((await context.params).id);const {data,error}=await db.rpc('cancel_media',{p_media_id:id});dbError(error);return result(data);});}
+import {authenticated, checkOrigin, result, route} from '../../../../lib/security/http';
+import {cancelMedia, getPlayback} from '../../../../domains/media/assets';
+
+type Context = {params: Promise<{id: string}>};
+
+export function GET(_request: Request, context: Context) {
+  return route(async () => {
+    const {db} = await authenticated();
+    const id = z.uuid().parse((await context.params).id);
+    return result(await getPlayback(db, id));
+  });
+}
+
+export function DELETE(request: Request, context: Context) {
+  return route(async () => {
+    checkOrigin(request);
+    const {db} = await authenticated();
+    const id = z.uuid().parse((await context.params).id);
+    return result(await cancelMedia(db, id));
+  });
+}

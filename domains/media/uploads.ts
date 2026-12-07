@@ -1,8 +1,8 @@
 'use client';
 import {Upload} from 'tus-js-client';
-import {createClient} from '../lib/supabase/browser';
-import {publicSupabaseEnv} from '../lib/supabase/env';
-import {mediaInput} from '../lib/validation/requests';
+import {createClient} from '../../lib/supabase/browser';
+import {publicSupabaseEnv} from '../../lib/supabase/env';
+import {mediaInput} from './requests';
 async function api(url:string,body:unknown,signal?:AbortSignal){const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal});const data=await response.json();if(!response.ok)throw Error(data.error??'The upload request failed.');return data;}
 export async function uploadAttachment(file:File,reportId:string,onProgress?:(percent:number)=>void,signal?:AbortSignal):Promise<void>{
  const db=createClient();const kind=file.type.startsWith('image/')?'image':file.type.startsWith('video/')?'video':'audio';

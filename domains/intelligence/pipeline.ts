@@ -2,11 +2,11 @@ import { maskPii } from '../../packages/core/src/pipeline';
 import { INJECTION_PATTERN, evidenceContexts, validateExtraction } from '../../packages/core/src/schema';
 import type { AIProvider, Evidence as CoreEvidence } from '../../packages/core/src/types';
 import type { Evidence, Incident, NeedDomain } from '../../types/domain';
-import { intelligenceExtractionSchema, INTELLIGENCE_JSON_SCHEMA } from '../validation/intelligence';
-import { INTELLIGENCE_PROMPTS, INTELLIGENCE_VERSIONS } from '../ai/prompts';
+import { intelligenceExtractionSchema, INTELLIGENCE_JSON_SCHEMA } from './schema';
+import { INTELLIGENCE_PROMPTS, INTELLIGENCE_VERSIONS } from './prompts';
 import { classifyDisaster, domainsFor, hasCurrentRequest, HISTORICAL, NEED_TITLES, overallSeverity, RESOURCE_TYPES, urgencyFor } from './policies';
 import type { ClassifiedNeed, IntelligenceInput, IntelligenceResult, IntelligenceTrace } from './types';
-import {regionInPlace} from '../languages/regions';
+import {regionInPlace} from '../reporting/regions';
 
 const STAGES = Object.keys(INTELLIGENCE_VERSIONS) as IntelligenceTrace['stage'][];
 function manual(flag: string, modelAttempted = false): IntelligenceResult {

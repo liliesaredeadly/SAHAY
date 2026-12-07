@@ -1,14 +1,15 @@
+import {assessmentRecord} from '../domains/intelligence/assessment';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import type {AIProvider,ProviderImage} from '../packages/core/src/types';
 import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {processAttachment} from './media-processing';
-import {runIntelligence,duplicateCandidates} from '../lib/intelligence/pipeline';
-import {translateReport, TRANSLATION_VERSION} from '../lib/ai/translate';
-import {createTranscriber} from '../lib/ai/transcribe';
-import {incidentSelection, mapIncident} from './incident-mapper';
+import {processAttachment} from '../domains/media/processing';
+import {runIntelligence,duplicateCandidates} from '../domains/intelligence/pipeline';
+import {translateReport, TRANSLATION_VERSION} from '../domains/intelligence/translate';
+import {createTranscriber} from '../domains/media/transcribe';
+import {incidentSelection, mapIncident} from '../domains/review/incident-mapper';
 import {maskPii} from '../packages/core/src/pipeline';
 
 export interface ClaimedJob {id:string;report_id:string;attempts:number;retry_count?:number;worker_id:string;report:Record<string,any>;media:Record<string,any>[];}
@@ -28,7 +29,6 @@ function mediaPath(job:ClaimedJob,asset:Record<string,any>,ready:boolean):string
  if(typeof path!=='string'||!path.startsWith(prefix)||!/^[-a-zA-Z0-9.]+$/.test(path.slice(prefix.length))||path.includes('..'))throw Error('Invalid attachment ownership.');
  return path;
 }
-export function sqlResult(output:Awaited<ReturnType<typeof runIntelligence>>){return {title:output.needs[0]?.title??'Report awaiting human review',disaster_domain:output.disasterDomain,severity:output.severity,reported_location:output.reportedLocation,affected_people:output.affectedPeople,injuries:output.injuries,confidence:output.confidence,explanation:output.explanation,flags:output.flags,evidence:output.evidence,language:output.languages,normalized_text:output.normalizedText,needs:output.needs,suggestions:output.suggestions.map(s=>({need_domain:s.needDomain,resource:s.resource,rationale:s.rationale,urgency:s.urgency})),duplicate_candidate_ids:output.duplicateCandidateIds,trace:output.trace};}
 
 export async function processJob(db:SupabaseClient,job:ClaimedJob,provider:AIProvider,options:ProcessJobOptions={}){
  let fenced=false;
@@ -159,7 +159,7 @@ export async function processJob(db:SupabaseClient,job:ClaimedJob,provider:AIPro
   output.flags=[...new Set([...output.flags,...mediaFlags])];
   if(output.reportedLocation&&provider.configured){
    const {data:candidates,error}=await db.from('incidents').select(incidentSelection).eq('status','active').gte('created_at',new Date(Date.now()-30*60*1000).toISOString()).limit(100);
-   if(!error){const current=mapIncident({id:job.report.incident_id,created_at:job.report.created_at,status:'active',verification_status:'needs_verification',original_reports:[{...job.report,media_assets:acceptedMedia}],...sqlResult(output)});output.duplicateCandidateIds=duplicateCandidates(current,(candidates??[]).map(mapIncident));}
+   if(!error){const current=mapIncident({id:job.report.incident_id,created_at:job.report.created_at,status:'active',verification_status:'needs_verification',original_reports:[{...job.report,media_assets:acceptedMedia}],...assessmentRecord(output)});output.duplicateCandidateIds=duplicateCandidates(current,(candidates??[]).map(mapIncident));}
    else output.flags=[...new Set([...output.flags,'duplicate_check_unavailable'])];
   }
   await requireClaim();
@@ -172,7 +172,7 @@ export async function processJob(db:SupabaseClient,job:ClaimedJob,provider:AIPro
    mediaFlags.add('translation_requires_review');
   }
   output.flags = [...new Set([...output.flags, ...mediaFlags])];
-  const {error:finishError}=await db.rpc('finish_processing_job',{p_job_id:job.id,p_attempt:job.attempts,p_result:{...sqlResult(output),translations,translation_version:TRANSLATION_VERSION},p_error:null});
+  const {error:finishError}=await db.rpc('finish_processing_job',{p_job_id:job.id,p_attempt:job.attempts,p_result:{...assessmentRecord(output),translations,translation_version:TRANSLATION_VERSION},p_error:null});
   if(finishError)throw new TransientWorkError('Analysis state temporarily unavailable.');
  }catch(error){
   if(!fenced){if(transient(error))await retry();else if(await guard())await db.rpc('finish_processing_job',{p_job_id:job.id,p_attempt:job.attempts,p_result:null,p_error:'Processing could not complete. Manual review remains available; retry when the worker is available.'});}

@@ -4,7 +4,7 @@ import {afterEach,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 const context=vi.hoisted(()=>({role:'operator'}));
 vi.mock('./workspace-provider',()=>({useWorkspace:()=>({demo:false,profile:{id:'operator',displayName:'Operator',role:context.role},reload:async()=>{},notify:()=>{}})}));
-vi.mock('../services/uploads',()=>({uploadAttachment:vi.fn()}));
+vi.mock('../domains/media/uploads',()=>({uploadAttachment:vi.fn()}));
 import {Intake} from './intake';
 afterEach(()=>{cleanup();context.role='operator';vi.unstubAllGlobals();});
 it('retains only rejected bulk lines so retrying cannot resubmit accepted sources',async()=>{

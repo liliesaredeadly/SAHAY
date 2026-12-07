@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto';
 import ffmpeg from '@ffmpeg-installer/ffmpeg';
 import ffprobe from 'ffprobe-static';
 import sharp from 'sharp';
-import {normalizeVideo,probeVideo} from '../apps/api/src/media';
+import {normalizeVideo,probeVideo} from '../../apps/api/src/media';
 
 export interface ProcessedAttachment {path:string;mime:string;bytes:number;durationSeconds:number|null;frames:Array<{dataUrl:string;atSeconds:number|null}>;audioPath:string|null;hasAudio?:boolean;}
 export interface AttachmentOptions {alreadyProcessed?:boolean;maxFrames?:number;extractAudio?:boolean;}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { runIntelligence, duplicateCandidates } from '../lib/intelligence/pipeline';
-import { INTELLIGENCE_JSON_SCHEMA } from '../lib/validation/intelligence';
+import { runIntelligence, duplicateCandidates } from '../domains/intelligence/pipeline';
+import { INTELLIGENCE_JSON_SCHEMA } from '../domains/intelligence/schema';
 import type { AIProvider } from '../packages/core/src/types';
 import type { Evidence, Incident } from '../types/domain';
 

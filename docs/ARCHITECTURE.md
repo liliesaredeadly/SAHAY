@@ -36,9 +36,22 @@ flowchart TD
   Review --> Map[Human-verified coordinates only]
 ```
 
+## Backend domains
+
+| Domain | Owns | Main entry points |
+| --- | --- | --- |
+| [Reporting](../domains/reporting/) | Original messages, single and bulk intake, retry identity, state-language preferences and access to stored readings | `intake.ts`, `requests.ts`, `regions.ts` |
+| [Intelligence](../domains/intelligence/) | Versioned prompts, extraction, ranking, duplicate candidates, suggested resources, translations and evaluation | `pipeline.ts`, `prompts.ts`, `translate.ts`, `assessment.ts` |
+| [Media](../domains/media/) | Upload registration, resumable transfers, validation, normalization, transcription and signed playback | `uploads.ts` in the browser, `assets.ts` in the web server, `processing.ts` and `transcribe.ts` in the worker |
+| [Review](../domains/review/) | Ranked queue, audit history, human verification, linking duplicates and need status transitions | `incidents.ts`, `queue.ts`, `actions.ts` |
+
+A request to `POST /api/reports` passes through origin, session and input checks before Reporting stores the masked source and queues a job in one database transaction. The worker claims that job, calls Media for attachments and Intelligence for its assessment, then commits the result against the claim version. Review reads the queue and applies version-checked operator actions. Location verification and duplicate links require the database checks to succeed.
+
+The public HTTP adapters are in `app/api/` and shared authentication and Supabase clients are in `lib/`. `services/worker.ts` starts the worker and `services/process-job.ts` coordinates its calls across domains. Database transactions, row policies and audit triggers are in `supabase/migrations/`. The four folders run inside the existing web and worker processes.
+
 ## Independent dimensions
 
-Translation is a separate reading aid. Its versioned prompt and validation live in `lib/ai/translate.ts`. Source routing in `lib/languages/regions.ts` uses the explicit regional preference or an unambiguous reported state. A separate Meta call generates all distinct target languages for each chunk. The worker checks output keys, preserved numeric literals and privacy masks, and obvious script mismatches. The fenced assessment transaction stores the readings with the individual original report. The operator opens them on demand through a report-scoped, RLS-protected endpoint. Translations never feed the priority or deduplication policies.
+Translation is a separate reading aid. Its versioned prompt and validation live in `domains/intelligence/translate.ts`. Source routing in `domains/reporting/regions.ts` uses the explicit regional preference or an unambiguous reported state. A separate Meta call generates all distinct target languages for each chunk. The worker checks output keys, preserved numeric literals and privacy masks, and obvious script mismatches. The fenced assessment transaction stores the readings with the individual original report. The operator opens them on demand through a report-scoped, RLS-protected endpoint. Translations never feed the priority or deduplication policies.
 
 Disaster describes what happened. Need domains describe what assistance is requested. Each need has U0 immediate danger, U1 critical, U2 urgent, U3 moderate or U4 low; incident severity is separately S0 extreme through S4 low. Missing information remains null. Confidence expresses uncertainty and never silently reduces danger priority.
 
@@ -62,7 +75,7 @@ Supabase Auth verifies identities; profiles store server-controlled roles. Regis
 
 ## Prompt structure
 
-lib/ai/prompts.ts contains versioned stage definitions. One bounded structured model request supplies candidates; explicit policy stages validate quoted source evidence, classify and rank, propose duplicates/resources, and audit claims. Trace entries distinguish model work from policy work. This avoids seven serial model calls on the critical path. The official Meta adapter remains configurable; legacy Llama mode is explicit and never receives unsupported video requests. No endpoint probing with private keys.
+`domains/intelligence/prompts.ts` contains versioned stage definitions. One bounded structured model request supplies candidates; explicit policy stages validate quoted source evidence, classify and rank, propose duplicates/resources, and audit claims. Trace entries distinguish model work from policy work. This avoids seven serial model calls on the critical path. The official Meta adapter remains configurable; legacy Llama mode is explicit and never receives unsupported video requests. No endpoint probing with private keys.
 
 Text and transcribed assertions need exact source quotes. Visual observations remain observations with timestamps, never visual geolocation or exact population/injury claims. Rendered strings use React text nodes; arbitrary HTML is not accepted. Pattern-based PII masking and grounding checks are safeguards, not a mathematical proof of zero hallucinations. Ambiguous and failed analyses remain visible for human review.
 

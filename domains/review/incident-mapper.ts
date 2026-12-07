@@ -1,4 +1,4 @@
-import type {Incident,MediaAsset,OriginalReport,HumanitarianNeed,ResourceSuggestion} from '../types/domain';
+import type {Incident,MediaAsset,OriginalReport,HumanitarianNeed,ResourceSuggestion} from '../../types/domain';
 // Long translations are requested separately when an operator opens a source.
 export const incidentSelection='*,original_reports(id,incident_id,original_text,reported_location,created_at,channel,processing_status,language,normalized_text,language_region,regional_language,error,media_assets(*)),humanitarian_needs(*),resource_suggestions(*)';
 type Row=Record<string,any>;

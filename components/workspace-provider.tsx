@@ -1,7 +1,7 @@
 'use client';
 import {createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
 import {X} from 'lucide-react';
-import type {LanguagePreference} from '../lib/languages/regions';
+import type {LanguagePreference} from '../domains/reporting/regions';
 import {maskPii, maskStrings} from '../lib/security/pii';
 import type {AuditEntry,Incident,NeedStatus,Profile} from '../types/domain';
 import {mergeIncidents,sortIncidents,type IncidentFeed} from '../hooks/incident-feed';
