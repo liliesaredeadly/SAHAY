@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { afterEach,expect,it,vi } from 'vitest';
-import { cleanup,fireEvent,render,screen,within } from '@testing-library/react';
+import { cleanup,fireEvent,render,screen,within,waitFor } from '@testing-library/react';
 import type { Incident,Profile } from '../types/domain';
 import { IncidentDetail } from './incident-detail';
 const operator:Profile={id:'op',displayName:'Operator',role:'operator'};
@@ -45,4 +45,31 @@ it('makes linked child sources read-only so they cannot acquire hidden operation
  expect(screen.getByText(/Linked source/)).toBeInTheDocument();
  expect(screen.getByRole('button',{name:'Edit assessment'})).toBeDisabled();
  expect(screen.getByLabelText('Status for Rescue request')).toBeDisabled();
+});
+it('requires an explicit, documented approval of recorded available inventory for a specific need',async()=>{
+ const fetchPlan=vi.spyOn(globalThis,'fetch').mockImplementation(async()=>new Response(JSON.stringify({resources:[{
+   id:'boat',kind:'equipment',name:'Rescue boat',need_domain:'rescue_evacuation',base:'North jetty',unit:'boats',
+   capacity:3,reserved:1,available:2,version:2,checked_at:incident.createdAt,
+ }],reservations:[]})));
+ // jsdom implements the dialog element without modal methods.
+ Object.defineProperties(HTMLDialogElement.prototype,{
+   showModal:{configurable:true,value:function(this:HTMLDialogElement){this.open=true;}},
+   close:{configurable:true,value:function(this:HTMLDialogElement){this.open=false;}},
+ });
+ try {
+   const {onAction}=panel({verificationStatus:'confirmed',severity:'S1'});
+   fireEvent.click(screen.getByRole('button',{name:'Check resource availability'}));
+   expect(await screen.findByText('Rescue boat · North jetty · 2 boats available')).toBeInTheDocument();
+   fireEvent.click(screen.getByRole('button',{name:'Review reservation'}));
+   const dialog=screen.getByRole('dialog',{name:'Approve reservation'});
+   const approve=within(dialog).getByRole('button',{name:'Approve reservation'});
+   expect(approve).toBeDisabled();expect(onAction).not.toHaveBeenCalled();
+   fireEvent.change(within(dialog).getByRole('spinbutton'),{target:{value:'2'}});
+   fireEvent.change(within(dialog).getByLabelText('Decision notes'),{target:{value:'Boat roster checked at the jetty'}});
+   fireEvent.click(approve);
+   await waitFor(()=>expect(onAction).toHaveBeenCalledWith('approve_resource',{needId:'need-1',resourceId:'boat',quantity:2},'Boat roster checked at the jetty'));
+ } finally {
+   cleanup();fetchPlan.mockRestore();
+   Reflect.deleteProperty(HTMLDialogElement.prototype,'showModal');Reflect.deleteProperty(HTMLDialogElement.prototype,'close');
+ }
 });

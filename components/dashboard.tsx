@@ -3,7 +3,7 @@
 import {useEffect, useState} from 'react';
 import Link from 'next/link';
 import {ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays, Focus, Inbox, ListOrdered, LoaderCircle, Plus, Search, Video} from 'lucide-react';
-import {NEED_DOMAINS, type Incident, type NeedDomain} from '../types/domain';
+import {canReview, NEED_DOMAINS, type Incident, type NeedDomain} from '../types/domain';
 import {formatDate} from '../lib/dates';
 import {queueRank} from '../hooks/incident-feed';
 import {errorMessage} from '../hooks/api';
@@ -16,6 +16,7 @@ import {Modal} from './modal';
 import {DuplicateReview} from './duplicate-review';
 import {OperationalOverview} from './operational-overview';
 import styles from './dashboard.module.css';
+import './system-status.css';
 
 const lanes = [
   {value: 'all', label: 'All signals'},
@@ -176,6 +177,10 @@ export function Dashboard({onIntake}: {onIntake?: (mode: 'text' | 'media') => vo
 
         </section>
         <OperationalOverview stats={workspace.stats} incidents={incidents} demo={demo} loading={loading}/>
+        {canReview(profile.role) && <nav className="operations-links" aria-label="Operations tools">
+          <Link href={demo?'/demo?view=system':'/system'}>System status</Link>
+          {!demo && <Link href="/resources">Resource inventory</Link>}
+        </nav>}
       </aside>
     </div>
     {overlay === 'focus' && <Modal title="Focus view" onClose={() => setOverlay(null)} wide>

@@ -15,7 +15,7 @@ export const EXTRACTION_SCHEMA = z.object({
   urgency: priority,
   confidence: z.number().min(0).max(1),
   reason: z.string().max(2000),
-  evidence: z.array(evidenceSchema).max(40),
+  evidence: z.array(evidenceSchema).max(64),
   observations: z.array(z.object({ description: z.string().min(1).max(1000), atSeconds: z.number() }).strict()).max(30),
 }).strict();
 
@@ -52,16 +52,16 @@ function grounded(evidence: Evidence, source: string): boolean {
 function numbers(text: string): string {
   return text.replace(/[०-९]/g, digit => String(digit.charCodeAt(0) - 0x0966)).replace(/[০-৯]/g, digit => String(digit.charCodeAt(0) - 0x09e6));
 }
-const WORD_COUNTS: Record<string, number> = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, एक: 1, दो: 2, तीन: 3, चार: 4, पांच: 5, पाँच: 5, छह: 6, सात: 7, आठ: 8, नौ: 9, दस: 10, এক: 1, দুই: 2, তিন: 3, চার: 4, পাঁচ: 5, ছয়: 6, সাত: 7, আট: 8, নয়: 9, দশ: 10 };
-function countsIn(text: string): number[] {
+const WORD_COUNTS: Record<string, number> = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, ek: 1, do: 2, dui: 2, teen: 3, tin: 3, char: 4, chaar: 4, panch: 5, paanch: 5, एक: 1, दो: 2, तीन: 3, चार: 4, पांच: 5, पाँच: 5, छह: 6, सात: 7, आठ: 8, नौ: 9, दस: 10, এক: 1, দুই: 2, তিন: 3, চার: 4, পাঁচ: 5, ছয়: 6, সাত: 7, আট: 8, নয়: 9, দশ: 10 };
+export function countsIn(text: string): number[] {
   const normalized = fold(numbers(text));
   const values = [...normalized.matchAll(/\b(\d+)\s*(?:people|persons?|victims?|children|adults?|log\b|jon\b)|([\d]+)\s*(?:लोग|व्यक्ति|बच्चे|জন|মানুষ)/gu)].map(match => Number(match[1] ?? match[2]));
   const wordPattern = new RegExp(`(?:^|\\s)(${Object.keys(WORD_COUNTS).join('|')})\\s*(?:people|persons?|log|jon|लोग|व्यक्ति|জন|মানুষ)`, 'gu');
   for (const match of normalized.matchAll(wordPattern)) values.push(WORD_COUNTS[match[1]]!);
   return values;
 }
-function ambiguousCount(text: string): boolean {
-  return /\d+\s*(?:-|–|to|से|থেকে)\s*\d+|\b(?:around|about|approximately|at least|more than|less than|several|many)\b|लगभग|करीब|প্রায়|অনেক/i.test(numbers(text));
+export function ambiguousCount(text: string): boolean {
+  return /\d+\s*(?:-|–|to|se|theke|से|থেকে)\s*\d+|\b(?:around|about|approximately|at least|more than|less than|several|many|lagbhag|kareeb|praye|onek)\b|लगभग|करीब|প্রায়|অনেক/i.test(numbers(text));
 }
 
 export function validateExtraction(data: unknown, source: string, durationSeconds?: number): { extraction: Extraction; flags: string[] } {

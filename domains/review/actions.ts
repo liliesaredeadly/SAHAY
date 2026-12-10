@@ -4,6 +4,7 @@ import type {z} from 'zod';
 import {dbError} from '../../lib/security/http';
 import {maskPii, maskStrings} from '../../lib/security/pii';
 import type {duplicateInput, needInput, reviewInput} from './requests';
+import {checkOperation} from './operation-errors';
 
 const databaseFields: Record<string, string> = {
   disasterDomain: 'disaster_domain',
@@ -12,7 +13,7 @@ const databaseFields: Record<string, string> = {
 };
 
 export async function reviewIncident(db: SupabaseClient, id: string, input: z.infer<typeof reviewInput>) {
-  const changes = Object.fromEntries(Object.entries(maskStrings(input.changes ?? {}))
+  const changes = ['approve_resource','release_resource'].includes(input.action) ? input.changes : Object.fromEntries(Object.entries(maskStrings(input.changes ?? {}))
     .map(([field, value]) => [databaseFields[field] ?? field, value]));
   const {data, error} = await db.rpc('review_incident', {
     p_incident_id: id,
@@ -21,7 +22,7 @@ export async function reviewIncident(db: SupabaseClient, id: string, input: z.in
     p_changes: changes,
     p_notes: input.notes ? maskPii(input.notes) : null,
   });
-  dbError(error);
+  checkOperation(error);
   return data;
 }
 

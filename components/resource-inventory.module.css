@@ -1,0 +1,6 @@
+.heading {display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem; margin-bottom:1rem}
+.scroll {overflow-x:auto}
+.table {width:100%; border-collapse:collapse; text-align:left; font-size:.9rem}
+.table th,.table td {padding:.85rem .6rem; border-bottom:1px solid var(--border,#51636c); vertical-align:top}
+.table small {display:block; margin-top:.3rem; color:var(--muted); font-weight:400}
+.table thead {font-size:.8rem; color:var(--muted)}

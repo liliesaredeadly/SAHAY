@@ -23,7 +23,7 @@ export interface StageTrace { stage: 'extractor' | 'prioritizer' | 'deduper' | '
 export interface ProviderUsage { inputTokens: number; outputTokens: number }
 export interface ProviderImage { dataUrl: string; atSeconds: number | null; mediaId?:string }
 export interface ProviderInput { system: string; message: string; schema: Record<string, unknown>; video?: {dataUrl: string}; images?: ProviderImage[]; signal?: AbortSignal }
-export interface ProviderResponse { data: unknown; model: string; usage?: ProviderUsage; latencyMs: number }
+export interface ProviderResponse { data: unknown; model: string; modelVersion?: string; usage?: ProviderUsage; latencyMs: number }
 export interface AIProvider { name: string; model: string; configured: boolean; supportsVideo: boolean; generate(input: ProviderInput): Promise<ProviderResponse> }
 export interface PipelineInput { message: string; video?: {dataUrl: string; durationSeconds: number} }
 export interface PipelineResult { extraction: Extraction; priority: Priority; reason: string; confidence: number; flags: string[]; suggestions: Suggestion[]; trace: StageTrace[]; model: string; usage?: ProviderUsage }

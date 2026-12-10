@@ -1,7 +1,7 @@
 import type { AIProvider, ProviderInput, ProviderResponse, ProviderUsage } from './types.ts';
 
 export interface ProviderConfig {
-  provider?: 'meta' | 'llama';
+  provider?: 'meta' | 'llama' | 'gemini';
   apiKey?: string;
   model?: string;
   timeoutMs?: number;
@@ -31,8 +31,8 @@ export class ConfigError extends ProviderError {
   }
 }
 
-const BASE_URLS = { meta: 'https://api.meta.ai/v1', llama: 'https://api.llama.com/v1' } as const;
-const DEFAULT_MODELS = { meta: 'muse-spark-1.3', llama: 'Llama-4-Maverick-17B-128E-Instruct-FP8' } as const;
+const BASE_URLS = { meta: 'https://api.meta.ai/v1', llama: 'https://api.llama.com/v1', gemini: 'https://generativelanguage.googleapis.com/v1beta' } as const;
+const DEFAULT_MODELS = { meta: 'muse-spark-1.3', llama: 'Llama-4-Maverick-17B-128E-Instruct-FP8', gemini: 'gemini-3.6-flash' } as const;
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -83,7 +83,40 @@ function decodeResponse(payload: unknown, legacy: boolean): { data: unknown; usa
   return { data, ...(usage ? { usage } : {}) };
 }
 
-function prepareBody(input: ProviderInput, legacy: boolean, model: string, maxCompletionTokens: number): string {
+function decodeGemini(payload: unknown): Pick<ProviderResponse, 'data' | 'usage' | 'model'> {
+  if (!isObject(payload)) throw invalidResponse();
+  const refused = () => new ProviderError('REFUSED', 'The AI provider declined this analysis. Manual review is available.', false);
+  if (isObject(payload.promptFeedback) && payload.promptFeedback.blockReason) throw refused();
+  if (!Array.isArray(payload.candidates) || payload.candidates.length !== 1) throw invalidResponse();
+  const candidate = payload.candidates[0];
+  if (!isObject(candidate)) throw invalidResponse();
+  if (candidate.finishReason === 'MAX_TOKENS') throw new ProviderError('TRUNCATED', 'The AI analysis exceeded its output budget.', false);
+  if (['SAFETY', 'BLOCKLIST', 'RECITATION', 'PROHIBITED_CONTENT'].includes(String(candidate.finishReason))) throw refused();
+  if (candidate.finishReason !== 'STOP' || !isObject(candidate.content) || candidate.content.role !== 'model' || !Array.isArray(candidate.content.parts)) throw invalidResponse();
+  const parts = candidate.content.parts.filter(part => !isObject(part) || part.thought !== true);
+  if (!parts.length || parts.some(part => !isObject(part) || typeof part.text !== 'string' || part.functionCall !== undefined)) throw invalidResponse();
+  let data: unknown;
+  try { data = JSON.parse(parts.map(part => part.text).join('')); } catch { throw invalidResponse(); }
+  const meta = payload.usageMetadata;
+  const usage = isObject(meta) && typeof meta.promptTokenCount === 'number' && Number.isSafeInteger(meta.promptTokenCount) && meta.promptTokenCount >= 0 &&
+    typeof meta.candidatesTokenCount === 'number' && Number.isSafeInteger(meta.candidatesTokenCount) && meta.candidatesTokenCount >= 0
+    ? { inputTokens: meta.promptTokenCount, outputTokens: meta.candidatesTokenCount } : undefined;
+  return { data, usage, model: typeof payload.modelVersion === 'string' && /^[\w.-]{1,128}$/.test(payload.modelVersion) ? payload.modelVersion : '' };
+}
+
+// generateContent accepts a subset of JSON Schema. The consumer still checks
+// the entire original Zod schema, including lengths and language patterns.
+function geminiSchema(schema: Record<string, unknown>): Record<string, unknown> {
+  const result = { ...schema };
+  for (const key of ['$schema', 'minLength', 'maxLength', 'pattern']) delete result[key];
+  if (isObject(result.properties)) result.properties = Object.fromEntries(Object.entries(result.properties).map(([key, value]) => [key, isObject(value) ? geminiSchema(value) : value]));
+  if (isObject(result.items)) result.items = geminiSchema(result.items);
+  if (Array.isArray(result.anyOf)) result.anyOf = result.anyOf.map(value => isObject(value) ? geminiSchema(value) : value);
+  return result;
+}
+
+function prepareBody(input: ProviderInput, provider: keyof typeof BASE_URLS, model: string, maxCompletionTokens: number): string {
+  const legacy = provider === 'llama';
   if (typeof input.system !== 'string' || typeof input.message !== 'string' || !isObject(input.schema)) {
     throw new ProviderError('INVALID_INPUT', 'The AI analysis input is invalid.', false);
   }
@@ -93,22 +126,23 @@ function prepareBody(input: ProviderInput, legacy: boolean, model: string, maxCo
       throw new ProviderError('INVALID_INPUT', 'Provide at most twelve normalized image frames without a simultaneous video.', false);
     }
     let totalBytes = 0;
-    const parts: Array<Record<string, unknown>> = [{ type: 'text', text: input.message }];
+    const textPart = (text: string) => provider === 'gemini' ? { text } : { type: 'text', text };
+    const parts: Array<Record<string, unknown>> = [textPart(input.message)];
     input.images.forEach((frame, index) => {
-      const matched = typeof frame?.dataUrl === 'string' ? /^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(frame.dataUrl) : null;
-      const encoded = matched?.[1];
+      const matched = typeof frame?.dataUrl === 'string' ? /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(frame.dataUrl) : null;
+      const encoded = matched?.[2];
       const bytes = encoded ? Math.floor(encoded.length * 3 / 4) : 0;
       totalBytes += bytes;
       if (!encoded || encoded.length % 4 !== 0 || bytes > 4 * 1024 * 1024 || totalBytes > 20 * 1024 * 1024 || frame.atSeconds !== null && (!Number.isFinite(frame.atSeconds) || frame.atSeconds < 0 || frame.atSeconds > 600)) {
         throw new ProviderError('INVALID_INPUT', 'Image analysis requires bounded normalized private image data and valid frame timestamps.', false);
       }
-      parts.push({ type: 'text', text: `Frame ${index}${frame.atSeconds === null ? '' : ` at ${frame.atSeconds} seconds`}; unverified visual evidence.` });
-      parts.push({ type: 'image_url', image_url: { url: frame.dataUrl } });
+      parts.push(textPart(`Frame ${index}${frame.atSeconds === null ? '' : ` at ${frame.atSeconds} seconds`}; unverified visual evidence.`));
+      parts.push(provider === 'gemini' ? { inlineData: { mimeType: matched![1], data: encoded } } : { type: 'image_url', image_url: { url: frame.dataUrl } });
     });
     if (input.images.length) content = parts;
   }
   if (input.video) {
-    if (legacy) throw new ProviderError('UNSUPPORTED_MEDIA', 'Video analysis requires the current Meta provider.', false);
+    if (provider !== 'meta') throw new ProviderError('UNSUPPORTED_MEDIA', 'Native video analysis requires the current Meta provider.', false);
     const dataUrl = input.video.dataUrl;
     const prefix = 'data:video/mp4;base64,';
     const encoded = typeof dataUrl === 'string' && dataUrl.startsWith(prefix) ? dataUrl.slice(prefix.length) : '';
@@ -118,6 +152,11 @@ function prepareBody(input: ProviderInput, legacy: boolean, model: string, maxCo
     content = [{ type: 'text', text: input.message }, { type: 'video_url', video_url: { url: dataUrl } }];
   }
   try {
+    if (provider === 'gemini') {
+      const parts = typeof content === 'string' ? [{text: content}] : content;
+      return JSON.stringify({ systemInstruction: { parts: [{ text: input.system }] }, contents: [{ role: 'user', parts }],
+        generationConfig: { maxOutputTokens: maxCompletionTokens, responseMimeType: 'application/json', responseJsonSchema: geminiSchema(input.schema) } });
+    }
     return JSON.stringify({
       model,
       messages: [{ role: 'system', content: input.system }, { role: 'user', content }],
@@ -136,11 +175,11 @@ function prepareBody(input: ProviderInput, legacy: boolean, model: string, maxCo
 
 export function createProvider(config: ProviderConfig = {}): AIProvider {
   const name = config.provider ?? 'meta';
-  if (name !== 'meta' && name !== 'llama') throw new ConfigError('INVALID_CONFIG', 'Select a supported AI provider.');
+  if (name !== 'meta' && name !== 'llama' && name !== 'gemini') throw new ConfigError('INVALID_CONFIG', 'Select a supported AI provider.');
   const baseUrl = config.baseUrl ?? BASE_URLS[name];
   if (baseUrl !== BASE_URLS[name]) throw new ConfigError('INVALID_CONFIG', 'The AI endpoint must match the selected official provider.');
   const model = config.model?.trim() || DEFAULT_MODELS[name];
-  if (!/^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$/.test(model)) throw new ConfigError('INVALID_CONFIG', 'The AI model configuration is invalid.');
+  if (!/^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$/.test(model) || name === 'gemini' && !/^gemini-[A-Za-z0-9.-]+$/.test(model)) throw new ConfigError('INVALID_CONFIG', 'The AI model configuration is invalid.');
   const timeoutMs = config.timeoutMs ?? 60_000;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2_147_483_647) throw new ConfigError('INVALID_CONFIG', 'The AI timeout must be a positive supported duration.');
   const maxCompletionTokens = config.maxCompletionTokens ?? 4096;
@@ -151,11 +190,11 @@ export function createProvider(config: ProviderConfig = {}): AIProvider {
   const legacy = name === 'llama';
 
   return {
-    name, model, configured: Boolean(apiKey), supportsVideo: !legacy,
+    name, model, configured: Boolean(apiKey), supportsVideo: name === 'meta',
     async generate(input): Promise<ProviderResponse> {
       if (!apiKey) throw new ConfigError('NOT_CONFIGURED', 'AI analysis is not configured. Set a server-side API key to enable it.');
       if (input.signal?.aborted) throw new ProviderError('ABORTED', 'The AI analysis was cancelled.', false);
-      const body = prepareBody(input, legacy, model, maxCompletionTokens);
+      const body = prepareBody(input, name, model, maxCompletionTokens);
       const started = performance.now();
       const controller = new AbortController();
       let timedOut = false;
@@ -173,9 +212,10 @@ export function createProvider(config: ProviderConfig = {}): AIProvider {
       if (input.signal?.aborted) relayAbort();
 
       const request = async (): Promise<ProviderResponse> => {
-        const response = await transport(`${baseUrl}/chat/completions`, {
+        const endpoint = name === 'gemini' ? `${baseUrl}/models/${model}:generateContent` : `${baseUrl}/chat/completions`;
+        const response = await transport(endpoint, {
           method: 'POST', redirect: 'error',
-          headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+          headers: { ...(name === 'gemini' ? { 'x-goog-api-key': apiKey } : { Authorization: `Bearer ${apiKey}` }), 'Content-Type': 'application/json' },
           body, signal: controller.signal,
         });
         if (!response.ok) {
@@ -186,7 +226,11 @@ export function createProvider(config: ProviderConfig = {}): AIProvider {
         let payload: unknown;
         try { payload = await response.json(); }
         catch { throw invalidResponse(); }
-        return { ...decodeResponse(payload, legacy), model, latencyMs: Math.max(0, performance.now() - started) };
+        const decoded = name === 'gemini' ? decodeGemini(payload) : decodeResponse(payload, legacy);
+        const version = 'model' in decoded && typeof decoded.model === 'string' && decoded.model ? decoded.model : model;
+        const reportedModel = isObject(payload) ? (name === 'gemini' ? payload.modelVersion : payload.model) : null;
+        const modelVersion = typeof reportedModel === 'string' && /^[\w.-][\w./-]{0,127}$/.test(reportedModel) ? reportedModel : undefined;
+        return { ...decoded, model: version, modelVersion, latencyMs: Math.max(0, performance.now() - started) };
       };
       try {
         return await Promise.race([request(), aborted]);

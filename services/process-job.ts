@@ -60,7 +60,13 @@ export async function processJob(db:SupabaseClient,job:ClaimedJob,provider:AIPro
   if(error){if(String(error.message).includes('AI_BUDGET_LIMIT')){budgetReached=true;mediaFlags.add('ai_budget_reached');throw new BudgetReached();}throw new TransientWorkError('AI budget service unavailable.');}
   await requireClaim();
  };
- const retry=async()=>{if(await guard())await db.rpc('retry_processing_job',{p_job_id:job.id,p_attempt:job.attempts,p_error:'A temporary processing service failure occurred. Ready attachments remain available for manual review.',p_delay_seconds:Math.min(60,2**Math.min(job.retry_count??1,5))});};
+ const retry=async()=>{
+  if(!await guard())return;
+  const {error}=await db.rpc('retry_processing_job',{p_job_id:job.id,p_attempt:job.attempts,
+   p_error:'A temporary processing service failure occurred. Ready attachments remain available for manual review.',
+   p_delay_seconds:Math.min(60,2**Math.min(job.retry_count??1,5))});
+  if(error)throw new TransientWorkError('Could not persist retry. Lease recovery will resume the job.');
+ };
  try{
   if(!await guard())return;
   heartbeat=setInterval(()=>{void guard();},30_000);heartbeat.unref();
@@ -175,7 +181,13 @@ export async function processJob(db:SupabaseClient,job:ClaimedJob,provider:AIPro
   const {error:finishError}=await db.rpc('finish_processing_job',{p_job_id:job.id,p_attempt:job.attempts,p_result:{...assessmentRecord(output),translations,translation_version:TRANSLATION_VERSION},p_error:null});
   if(finishError)throw new TransientWorkError('Analysis state temporarily unavailable.');
  }catch(error){
-  if(!fenced){if(transient(error))await retry();else if(await guard())await db.rpc('finish_processing_job',{p_job_id:job.id,p_attempt:job.attempts,p_result:null,p_error:'Processing could not complete. Manual review remains available; retry when the worker is available.'});}
+  if(!fenced){
+   if(transient(error))await retry();
+   else if(await guard()){
+    const saved=await db.rpc('finish_processing_job',{p_job_id:job.id,p_attempt:job.attempts,p_result:null,p_error:'Processing could not complete. Manual review remains available; retry when the worker is available.'});
+    if(saved.error)throw new TransientWorkError('Could not persist failure. Lease recovery will resume the job.');
+   }
+  }
  }finally{
   if(heartbeat)clearInterval(heartbeat);
   options.signal?.removeEventListener('abort',fence);

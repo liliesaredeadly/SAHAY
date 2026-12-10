@@ -7,6 +7,7 @@ import {formatTime} from '../lib/dates';
 import {queueRank, urgencyRank} from '../hooks/incident-feed';
 import {request} from '../hooks/api';
 import {humanise, needNames} from './domain-format';
+import {lifecycleLabels} from '../domains/review/lifecycle';
 import {MediaAttachment} from './media-attachment';
 import {Modal} from './modal';
 import styles from './field-card.module.css';
@@ -15,7 +16,7 @@ const trainingScenes: Record<string, {photo: string; clip?: string}> = {
   'demo-report-1': {photo: '/field/river.webp', clip: '/field/river-study.mp4'},
   'demo-report-3': {photo: '/field/first-aid.webp'},
 };
-const priority = ['Immediate danger', 'Critical', 'High', 'Medium', 'Low', 'Unassessed'];
+const priority = ['Critical · Immediate danger', 'Critical', 'High', 'Medium', 'Low', 'Unassessed'];
 
 export function IncidentCard({incident, demo = false, lead = false, onReview}: {
   incident: Incident; demo?: boolean; lead?: boolean; onReview: () => void;
@@ -71,6 +72,7 @@ export function IncidentCard({incident, demo = false, lead = false, onReview}: {
       <div className={styles.byline}><span>{incident.disasterDomain ? humanise(incident.disasterDomain) : 'Community report'}</span>
         <span>·</span><time dateTime={incident.createdAt}>{formatTime(incident.createdAt)}</time>
         {source?.language.length > 0 && <span className={styles.lang}>{source.language.join(' / ')}</span>}
+        {incident.escalatedAt && incident.status==='active' && <strong className={styles.lang}>Escalated</strong>}
       </div>
       {source?.originalText && <blockquote dir="auto">{source.originalText}</blockquote>}
       <p className={styles.reason}><strong>Priority reason</strong> {drivingNeed?.explanation || incident.explanation}</p>
@@ -84,7 +86,7 @@ export function IncidentCard({incident, demo = false, lead = false, onReview}: {
       {(failed || busy) && <div className={styles.processing}><Clock3 aria-hidden="true"/>{failed ? 'Processing unavailable · Review manually' : 'Processing source'}</div>}
       <footer className={styles.footer}>
         <span className={styles.verify} data-confirmed={confirmed}>{confirmed ? <CheckCheck aria-hidden="true"/> : <ShieldQuestion aria-hidden="true"/>}
-          {confirmed ? 'Operator confirmed' : incident.verificationStatus === 'rejected' ? 'Rejected by operator' : 'Needs human verification'}</span>
+          {incident.lifecycle ? lifecycleLabels[incident.lifecycle] : confirmed ? 'Operator confirmed' : incident.verificationStatus === 'rejected' ? 'Rejected by operator' : 'Needs human verification'}</span>
         <button type="button" onClick={onReview}>Review report<ArrowUpRight aria-hidden="true"/></button>
       </footer>
     </div>

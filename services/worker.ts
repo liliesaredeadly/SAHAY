@@ -3,8 +3,9 @@ import {createClient} from '@supabase/supabase-js';
 import {randomUUID} from 'node:crypto';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {createProvider} from '../domains/intelligence/provider';
+import {configuredProvider} from '../domains/intelligence/provider';
 import {processJob,type ClaimedJob} from './process-job';
+import {logEvent} from '../lib/operations/log';
 
 function limit(value:string|undefined,fallback:number,max:number){if(!value?.trim())return fallback;const parsed=Number(value);return Number.isFinite(parsed)?Math.max(1,Math.min(max,Math.trunc(parsed))):fallback;}
 export function workerSettings(env:Record<string,string|undefined>=process.env){return {concurrency:limit(env.WORKER_CONCURRENCY,2,4),rpm:limit(env.AI_RPM,12,60)};}
@@ -44,31 +45,53 @@ export async function runWorker(){
   return await fetch(input,{...init,signal:init?.signal?AbortSignal.any([init.signal,deadline]):deadline});
  }}});
  const workerId=randomUUID(),shutdown=new AbortController();
- const legacy=process.env.AI_PROVIDER==='llama';
- const provider=createProvider({provider:legacy?'llama':'meta',apiKey:legacy?process.env.LLAMA_API_KEY:process.env.MODEL_API_KEY,model:legacy?process.env.LLAMA_MODEL:process.env.META_MODEL,baseUrl:legacy?process.env.LLAMA_API_BASE_URL:process.env.META_API_BASE_URL,timeoutMs:45_000});
+ const provider=configuredProvider();
  const settings=workerSettings(),beforeAiCall=createAiCallGate(settings.rpm);
  const active=new Set<Promise<void>>();
  const stop=()=>shutdown.abort();process.once('SIGINT',stop);process.once('SIGTERM',stop);
- console.log('SAHAY background worker started. AI '+(provider.configured?'configured':'unconfigured; manual review fallback enabled')+'.');
+ let nextPulse=0,queueFailures=0,pulseFailed=false;
+ logEvent('worker_started',{concurrency:settings.concurrency});
  try{
   while(!shutdown.signal.aborted){
+   if(Date.now()>=nextPulse){
+    nextPulse=Date.now()+30_000;
+    try {
+     const {error}=await db.rpc('note_worker_pulse',{p_worker:workerId,p_configured:provider.configured});
+     if(error) throw Error('Pulse unavailable.');
+     if(pulseFailed) logEvent('pulse_recovered');
+     pulseFailed=false;
+    } catch {
+     if(!pulseFailed) logEvent('pulse_unavailable',{},'error');
+     pulseFailed=true;
+    }
+   }
    if(active.size<settings.concurrency){
     try{
      const {data,error}=await db.rpc('claim_processing_job',{p_worker_id:workerId});
-     if(!error&&data&&!shutdown.signal.aborted){
-      const task=processJob(db,data as ClaimedJob,provider,{beforeAiCall,signal:shutdown.signal}).catch(()=>{}).finally(()=>active.delete(task));
+     if(error) throw Error('Queue unavailable.');
+     if(queueFailures) logEvent('queue_recovered');
+     queueFailures=0;
+     if(data&&!shutdown.signal.aborted){
+      const job=data as ClaimedJob;
+      const fields={jobId:job.id,generation:job.attempts};
+      logEvent('job_started',fields);
+      const task=processJob(db,job,provider,{beforeAiCall,signal:shutdown.signal})
+        .catch(()=>logEvent('job_write_failed',fields,'error')).finally(()=>active.delete(task));
       active.add(task);continue;
      }
-    }catch{/* Lease recovery handles temporary database failures. */}
+    }catch{
+     if(!queueFailures) logEvent('queue_unavailable',{},'error');
+     queueFailures=Math.min(5,queueFailures+1);
+    }
    }
-   await wait(500,shutdown.signal).catch(()=>{});
+   await wait(500*2**queueFailures,shutdown.signal).catch(()=>{});
   }
  }finally{
   await Promise.allSettled([...active]);
   process.removeListener('SIGINT',stop);process.removeListener('SIGTERM',stop);
-  console.log('SAHAY worker stopped.');
+  logEvent('worker_stopped');
  }
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
- await runWorker().catch(()=>{console.error('The worker could not start. Check the server-side configuration and dependencies.');process.exitCode=1;});
+ await runWorker().catch(()=>{logEvent('worker_start_failed',{},'error');process.exitCode=1;});
 }

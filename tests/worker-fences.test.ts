@@ -111,7 +111,7 @@ describe('processed media survives independent AI failures',()=>{
   const f=fixture();Object.assign(f.asset,{status:'ready',processed_path:`${f.job.report.created_by}/${f.job.report_id}/${f.asset.id}/${crypto.randomUUID()}.mp4`,transcript:'We need a boat.'});
   if(count===2){const id=crypto.randomUUID();f.job.media.push({...f.asset,id,processed_path:`${f.job.report.created_by}/${f.job.report_id}/${id}/${crypto.randomUUID()}.mp4`});}
   vi.mocked(processAttachment).mockResolvedValue(await processed());
-  f.provider.generate.mockResolvedValue({data:{...modelData,evidence:[{field:'need',quote:'We need a boat.',source:'transcript',atSeconds:null}]},model:'fixture',latencyMs:1});
+  f.provider.generate.mockResolvedValue({data:{...modelData,evidence:[{field:'need',quote:'We need a boat.',source:'transcript',atSeconds:null,confidence:null}]},model:'fixture',latencyMs:1});
   await processJob(f.db as never,f.job,f.provider);
   const saved=f.rpc.mock.calls.find(([name])=>name==='finish_processing_job')?.[1]?.p_result as any;
   const evidence=saved.evidence.find((item:any)=>item.source==='transcript');

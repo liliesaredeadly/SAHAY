@@ -25,17 +25,7 @@ async function aiResult(job:any,overrides:Record<string,unknown>={}){
 describe('Supabase transactional and role boundary',()=>{
   beforeAll(async()=>{
     db=new PGlite();
-    await db.exec(`CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN BYPASSRLS;
-      CREATE SCHEMA auth; CREATE SCHEMA storage;
-      CREATE TABLE auth.users(id uuid PRIMARY KEY,email text,raw_user_meta_data jsonb NOT NULL DEFAULT '{}');
-      CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
-      CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$SELECT nullif(current_setting('request.jwt.claim.role',true),'')$$;
-      CREATE TABLE storage.buckets(id text PRIMARY KEY,name text NOT NULL,public boolean NOT NULL DEFAULT false,file_size_limit bigint,allowed_mime_types text[]);
-      CREATE TABLE storage.objects(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),bucket_id text REFERENCES storage.buckets(id),name text NOT NULL,owner uuid,metadata jsonb,UNIQUE(bucket_id,name));
-      GRANT USAGE ON SCHEMA public,auth,storage TO anon,authenticated,service_role;
-      GRANT EXECUTE ON FUNCTION auth.uid(),auth.role() TO anon,authenticated,service_role;
-      GRANT SELECT,INSERT,UPDATE,DELETE ON storage.objects TO authenticated,service_role;
-      CREATE PUBLICATION supabase_realtime;`);
+    await db.exec(await readFile(resolve('tests/fixtures/supabase-bootstrap.sql'),'utf8'));
     for(const file of (await readdir(resolve('supabase/migrations'))).filter(file=>file.endsWith('.sql')).sort())await db.exec(await readFile(resolve('supabase/migrations',file),'utf8'));
   },30000);
   beforeEach(async()=>{
@@ -48,6 +38,206 @@ describe('Supabase transactional and role boundary',()=>{
     await asUser(owner);
   });
   afterAll(async()=>{await db?.close();});
+
+  it('keeps a disputed machine-assessed location unknown while preserving the submitted location',async()=>{
+    const row=await submit('A caller reports Ward 2 bridge','Ward 5 school');
+    await asUser('','service_role');
+    const job=await rpc('claim_processing_job',[crypto.randomUUID()]);
+    await aiResult(job,{reported_location:null,flags:['conflicting_reported_location'],field_assessments:{reportedLocation:{status:'conflicting',confidence:null}}});
+    expect((await incident(row.incident_id)).reported_location).toBeNull();
+    expect((await db.query('SELECT reported_location FROM original_reports WHERE id=$1',[row.report_id])).rows[0]).toEqual({reported_location:'Ward 5 school'});
+    const saved=await db.query<{result:{field_assessments:unknown}}>('SELECT result FROM ai_assessments WHERE report_id=$1',[row.report_id]);
+    expect(saved.rows[0].result.field_assessments).toMatchObject({reportedLocation:{status:'conflicting',confidence:null}});
+  });
+
+  async function recordTeam(capacity:number) {
+    return rpc('record_resource_capacity',[null,null,{kind:'team',name:'Clinic team',base:'Ward 4 school',unit:'teams',needDomain:'medical'},capacity,'Roster checked in person']);
+  }
+  async function assessMedicalIncident() {
+    const {incident_id:id}=await submit();
+    const edited=await rpc('review_incident',[id,1,'edit',{disaster_domain:'flood',severity:'S2',needs:[{domain:'medical',title:'Medical support',urgency:'U1'}]},'Checked original report']);
+    const verified=await rpc('review_incident',[id,edited.version,'confirm',{},'Evidence checked']);
+    const need=(await db.query<any>('SELECT * FROM humanitarian_needs WHERE incident_id=$1',[id])).rows[0];
+    return {id,need,version:verified.version};
+  }
+  it('reserves only matched available capacity after approval, fences double approval and releases on need resolution',async()=>{
+    await asUser(operator);
+    const team=await recordTeam(1), first=await assessMedicalIncident(), second=await assessMedicalIncident();
+    const approve=(target:typeof first,version=target.version)=>rpc('review_incident',[target.id,version,'approve_resource',{needId:target.need.id,resourceId:team.id,quantity:1},'Operator approved roster hold']);
+    expect((await rpc('incident_resource_plan',[first.id])).resources[0]).toMatchObject({available:1,reserved:0});
+    const assigned=await approve(first);
+    expect(assigned.response_stage).toBe('assigned');
+    await expect(approve(first)).rejects.toThrow('VERSION_CONFLICT');
+    await expect(approve(first,assigned.version)).rejects.toThrow('ALREADY_RESERVED');
+    await expect(approve(second)).rejects.toThrow('INSUFFICIENT_CAPACITY');
+    const active=await rpc('review_incident',[first.id,assigned.version,'start_response',{},'Clinic confirmed work began']);
+    expect(active.response_stage).toBe('in_progress');
+    const plan=await rpc('incident_resource_plan',[first.id]);
+    expect(plan.resources[0]).toMatchObject({available:0,reserved:1});
+    await expect(rpc('record_resource_capacity',[team.id,plan.resources[0].version,null,0,'Roster update'])).rejects.toThrow('CAPACITY_RESERVED');
+    await rpc('transition_need',[first.need.id,first.need.version,'RESOLVED','Clinician confirmed completion']);
+    expect(await incident(first.id)).toMatchObject({status:'resolved',response_stage:null});
+    expect((await rpc('incident_resource_plan',[first.id])).reservations).toEqual([]);
+    expect((await approve(second)).response_stage).toBe('assigned');
+    const audit=(await db.query<any>("SELECT action, actor_id FROM incident_audit_logs WHERE action IN ('approve_resource','reservation_released','start_response')")).rows;
+    expect(audit).toHaveLength(4);
+    expect(audit.every(entry=>entry.actor_id===operator)).toBe(true);
+  });
+  it('safely rejects and reopens an unassigned report and never reactivates an old reservation',async()=>{
+    const {incident_id:id}=await submit();
+    await asUser(operator);
+    const rejected=await rpc('review_incident',[id,1,'reject',{},'Uncorroborated report']);
+    expect(rejected.status).toBe('rejected');
+    await expect(rpc('review_incident',[id,rejected.version,'confirm',{},null])).rejects.toThrow('REOPEN_REQUIRED');
+    const reopened=await rpc('review_incident',[id,rejected.version,'reopen',{},'New source came in']);
+    expect(reopened).toMatchObject({status:'active',verification_status:'needs_verification',response_stage:null});
+    const escalated=await rpc('review_incident',[id,reopened.version,'escalate',{},'Second staff review requested']);
+    expect(escalated.escalated_at).toBeTruthy();
+    const team=await recordTeam(1), target=await assessMedicalIncident();
+    const assigned=await rpc('review_incident',[target.id,target.version,'approve_resource',{needId:target.need.id,resourceId:team.id,quantity:1},'Approved by duty operator']);
+    const closed=await rpc('review_incident',[target.id,assigned.version,'reject',{},'Source withdrawn']);
+    await rpc('review_incident',[target.id,closed.version,'reopen',{},'Updated source']);
+    const plan=await rpc('incident_resource_plan',[target.id]);
+    expect(plan.reservations).toEqual([]);
+    expect(plan.resources[0].available).toBe(1);
+  });
+  it('requires verified needs and matching inventory, preserves independent needs and handles explicit release',async()=>{
+    await asUser(operator);
+    const team=await recordTeam(2), first=await assessMedicalIncident();
+    const edited=await rpc('review_incident',[first.id,first.version,'edit',{needs:[{domain:'food_water',title:'Water',urgency:'U2'}]},'New independent request']);
+    const changes={needId:first.need.id,resourceId:team.id,quantity:1};
+    await expect(rpc('review_incident',[first.id,edited.version,'approve_resource',changes,'Approve capacity'])).rejects.toThrow('VERIFICATION_REQUIRED');
+    const water=(await db.query<any>("SELECT * FROM humanitarian_needs WHERE incident_id=$1 AND domain='food_water'",[first.id])).rows[0];
+    const confirmed=await rpc('review_incident',[first.id,edited.version,'confirm',{},null]);
+    await expect(rpc('review_incident',[first.id,confirmed.version,'approve_resource',{...changes,needId:water.id},'Approve capacity'])).rejects.toThrow('CAPABILITY_MISMATCH');
+    await rpc('review_incident',[first.id,confirmed.version,'approve_resource',changes,'Approve capacity']);
+    await rpc('transition_need',[water.id,water.version,'RESOLVED','Water delivery confirmed']);
+    const current=await incident(first.id), plan=await rpc('incident_resource_plan',[first.id]);
+    expect(current).toMatchObject({status:'active',response_stage:'assigned'});
+    expect(plan.reservations).toHaveLength(1);
+    const released=await rpc('review_incident',[first.id,current.version,'release_resource',{reservationId:plan.reservations[0].id},'Team availability changed']);
+    expect(released.response_stage).toBeNull();
+    await expect(rpc('review_incident',[first.id,released.version,'release_resource',{reservationId:plan.reservations[0].id},'Repeat release'])).rejects.toThrow('RESERVATION_UNAVAILABLE');
+    expect((await rpc('incident_resource_plan',[first.id])).resources[0].available).toBe(2);
+  });
+  it('denies private inventory and operational mutations to citizens and field viewers, and fences capacity edits',async()=>{
+    await asUser(operator);
+    const item=await recordTeam(3), report=await assessMedicalIncident();
+    const update=await rpc('record_resource_capacity',[item.id,item.version,null,4,'Updated roster']);
+    expect(update.available).toBe(4);
+    await expect(rpc('record_resource_capacity',[item.id,item.version,null,3,'Stale roster'])).rejects.toThrow('VERSION_CONFLICT');
+    const citizen=crypto.randomUUID();
+    await db.exec('RESET ROLE');
+    await db.query('INSERT INTO auth.users(id) VALUES ($1)',[citizen]);
+    for (const actor of [owner,citizen]) {
+      await asUser(actor);
+      expect((await db.query('SELECT * FROM response_resources')).rows).toEqual([]);
+      await expect(rpc('incident_resource_plan',[report.id])).rejects.toThrow('FORBIDDEN');
+      await expect(recordTeam(5)).rejects.toThrow('FORBIDDEN');
+      await expect(rpc('review_incident',[report.id,report.version,'escalate',{},'Unauthorized change'])).rejects.toThrow('FORBIDDEN');
+      await expect(rpc('release_response_holds',[report.id,null,null,'Unauthorized release'])).rejects.toThrow(/permission denied/);
+      await expect(rpc('review_incident_assessment',[report.id,report.version,'confirm',{},null])).rejects.toThrow(/permission denied/);
+    }
+  });
+  it('releases a linked source reservation and makes its original need actionable on the canonical incident',async()=>{
+    await asUser(operator);
+    const team=await recordTeam(1), child=await assessMedicalIncident(), canonical=await assessMedicalIncident();
+    const approved=await rpc('review_incident',[child.id,child.version,'approve_resource',{resourceId:team.id,needId:child.need.id,quantity:1},'Hold for the source report']);
+    const original=(await db.query('SELECT original_text FROM original_reports WHERE incident_id=$1',[child.id])).rows;
+    const linked=await rpc('link_duplicate',[child.id,canonical.id,approved.version,'Compared source place, event and reporting times']);
+    expect(linked.canonical_incident_id).toBe(canonical.id);
+    expect((await rpc('incident_resource_plan',[canonical.id])).resources[0].available).toBe(1);
+    expect((await db.query('SELECT original_text FROM original_reports WHERE incident_id=$1',[child.id])).rows).toEqual(original);
+    await expect(rpc('review_incident',[child.id,linked.version,'approve_resource',{resourceId:team.id,needId:child.need.id,quantity:1},'Hold on child'])).rejects.toThrow('CANONICAL_LINK_CONFLICT');
+    const current=await incident(canonical.id);
+    expect((await rpc('review_incident',[canonical.id,current.version,'approve_resource',{resourceId:team.id,needId:child.need.id,quantity:1},'Canonical operator checked need'])).response_stage).toBe('assigned');
+  });
+
+  it('caps repeated worker crashes, preserves the source and allows one audited retry of a failed generation',async()=>{
+    const row=await submit('Synthetic exercise needs water',null);
+    await expect(rpc('processing_overview')).rejects.toThrow(/FORBIDDEN/);
+    await expect(rpc('note_worker_pulse',[crypto.randomUUID(),true])).rejects.toThrow(/permission denied/);
+    await asUser('','service_role');
+    const worker=crypto.randomUUID();
+    await rpc('note_worker_pulse',[worker,true]);
+    let job;
+    for(let attempt=1;attempt<=3;attempt++){
+      job=await rpc('claim_processing_job',[worker]);
+      expect(job.retry_count).toBe(attempt);
+      await db.query("UPDATE processing_jobs SET lease_until=now()-interval '1 second' WHERE id=$1",[job.id]);
+    }
+    expect(await rpc('claim_processing_job',[worker])).toBeNull();
+    expect(await aiResult(job)).toMatchObject({applied:false});
+    await asUser(operator);
+    const monitor=await rpc('processing_overview');
+    expect(monitor).toMatchObject({workers:1,configuredWorkers:1,queue:{failed:1},reclaimed:2,completed:0,
+      failed:1,recovered:0,recoverySample:1,p95Millis:null});
+    expect(monitor.deadLetters).toEqual([expect.objectContaining({id:job.id,generation:job.attempts})]);
+    expect(monitor.events.map((e:any)=>e.event)).toEqual(['failed','reclaimed','reclaimed','claimed','queued']);
+    expect(JSON.stringify(monitor)).not.toContain('needs water');
+    await rpc('requeue_failed_job',[job.id,job.attempts]);
+    await expect(rpc('requeue_failed_job',[job.id,job.attempts])).rejects.toThrow(/VERSION_CONFLICT/);
+    const audit=await db.query('SELECT actor_id FROM incident_audit_logs WHERE action=$1',['operator_job_retry']);
+    expect(audit.rows).toEqual([{actor_id:operator}]);
+    await asUser(owner);
+    expect((await db.query('SELECT original_text,processing_status FROM original_reports WHERE id=$1',[row.report_id])).rows)
+      .toEqual([{original_text:'Synthetic exercise needs water',processing_status:'queued'}]);
+  });
+
+  it('measures actual completed retries and keeps existing translations after a failure-only assessment',async()=>{
+    const row=await submit();
+    await asUser('','service_role');
+    const first=await rpc('claim_processing_job',['worker']);
+    await rpc('retry_processing_job',[first.id,first.attempts,'Temporary outage',1]);
+    await db.query('UPDATE processing_jobs SET available_at=now() WHERE id=$1',[first.id]);
+    const second=await rpc('claim_processing_job',['worker']);
+    const translations={texts:{en:'Water requested'},provenance:'machine'};
+    await aiResult(second,{translations,model_run:{model:'fixture',latencyMs:41}});
+    await asUser(operator);
+    const overview=await rpc('processing_overview');
+    expect(overview).toMatchObject({completed:1,recovered:1,recoverySample:1,failed:0,inferenceP95Millis:41,queue:{done:1}});
+    expect(overview.p95Millis).toBeGreaterThanOrEqual(0);
+    await rpc('retry_report',[row.report_id]);
+    await asUser('','service_role');
+    const last=await rpc('claim_processing_job',['worker']);
+    await rpc('finish_processing_job',[last.id,last.attempts,null,'Temporary failure']);
+    await asUser(owner);
+    expect((await db.query<any>('SELECT translations FROM original_reports WHERE id=$1',[row.report_id])).rows[0].translations).toEqual(translations);
+  });
+
+  it('reuses an owner’s attachment slot and recovers a stored object and a lost finalize response',async()=>{
+    const {report_id}=await submit(), key=crypto.randomUUID();
+    const args=[report_id,'image','source.png','image/png',10,key];
+    const asset=await rpc('register_offline_media',args);
+    expect(asset).toMatchObject({uploaded:false,object_present:false});
+    expect(await rpc('register_offline_media',args)).toEqual(asset);
+    await expect(rpc('register_offline_media',[...args.slice(0,4),11,key])).rejects.toThrow(/CONFLICT/);
+    await asUser(other);
+    await expect(rpc('register_offline_media',args)).rejects.toThrow(/FORBIDDEN/);
+    await asUser(operator);
+    await expect(rpc('register_offline_media',args)).rejects.toThrow(/FORBIDDEN/);
+    await asUser(owner);
+    await db.query("INSERT INTO storage.objects(bucket_id,name,metadata) VALUES('incident-media-raw',$1,$2)",[asset.storage_path,{size:10,mimetype:'image/png'}]);
+    expect(await rpc('register_offline_media',args)).toMatchObject({id:asset.id,object_present:true,uploaded:false});
+    await rpc('finalize_media',[asset.id]);
+    expect(await rpc('register_offline_media',args)).toMatchObject({id:asset.id,uploaded:true});
+    expect((await db.query('SELECT id FROM media_assets WHERE report_id=$1',[report_id])).rows).toEqual([{id:asset.id}]);
+  });
+
+  it('compares the first human-confirmed priority with the actual model tier once',async()=>{
+    const row=await submit();
+    await asUser('','service_role');
+    const job=await rpc('claim_processing_job',['worker']);
+    await aiResult(job,{severity:'S3',needs:[],model_run:{provider:'fixture',model:'fixture',latencyMs:17}});
+    await asUser(operator);
+    const assessed=await incident(row.incident_id);
+    const edit=await rpc('review_incident',[row.incident_id,assessed.version,'edit',{
+      needs:[{domain:'life_safety',title:'Immediate help',urgency:'U0'}]
+    },'Operator checked the exercise']);
+    const confirmed=await rpc('review_incident',[row.incident_id,edit.version,'confirm',{},'Exercise review']);
+    await rpc('review_incident',[row.incident_id,confirmed.version,'confirm',{},'Same review']);
+    expect(await rpc('processing_overview')).toMatchObject({reviewed:1,agreed:0,reviewedCritical:1,missedCritical:1,falseEscalations:0});
+  });
 
   it('retains regional preferences across replay and commits translations only for the fenced report', async () => {
     const key=crypto.randomUUID(), row=await rpc('submit_localized_report',['मदत हवी',null,'web',key,'MH','mr']);

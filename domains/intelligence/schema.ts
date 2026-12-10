@@ -2,7 +2,7 @@ import { z } from 'zod';
 import {sourceLanguagesSchema} from '../../packages/core/src/schema';
 import { NEED_DOMAINS } from '../../types/domain';
 
-export const evidenceSchema = z.object({ field: z.string().min(1).max(80), quote: z.string().min(1).max(4000), source: z.enum(['text','transcript','image','video']), atSeconds: z.number().nullable() }).strict();
+export const evidenceSchema = z.object({ field: z.enum(['reportedLocation','affectedPeople','injuries','disaster','urgency','need','location','people','disputed_location','disputed_count','disputed_injuries']), quote: z.string().min(1).max(2000), source: z.enum(['text','transcript','image','video']), atSeconds: z.number().nullable(), confidence: z.number().min(0).max(1).nullable() }).strict();
 export const intelligenceExtractionSchema = z.object({
   languages: sourceLanguagesSchema,
   reportedLocation: z.string().min(1).max(500).nullable(),

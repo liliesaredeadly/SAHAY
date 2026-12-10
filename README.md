@@ -1,6 +1,6 @@
 # SAHAY
 
-AI-powered disaster-response decision support, built with Next.js App Router, TypeScript, Tailwind/shadcn primitives, Supabase and a server-side Meta adapter. Text, images, video and voice become an explainable incident queue with independent humanitarian needs and human review.
+AI-powered disaster-response decision support, built with Next.js App Router, TypeScript, Tailwind/shadcn primitives, Supabase and server-side Meta and Gemini adapters. Text, images, video and voice become an explainable incident queue with independent humanitarian needs and human review.
 
 **SAHAY is an AI-powered disaster-response decision-support prototype. It is not an emergency service and does not replace official emergency authorities or human decision-making.**
 
@@ -14,6 +14,8 @@ Use synthetic data for the public demo. `/demo` is explicitly simulated and work
 | Control room | `/demo` | `/dashboard` | Review the priority feed, inspect sources, record decisions and track each need |
 
 To try the handoff, open the citizen demo, choose **Write a report**, submit a fictional message and open **View my reports**. Select **Control room demo** to review it, then **Citizen dashboard** to see the outcome. Both views share the same tab’s temporary data until you reload. In the signed-in app, **Refresh status** retrieves the latest review result. A reviewed receipt records a human decision and does not promise dispatch.
+
+For the Advanced MVP, see the [technical report, operating instructions and verification results](docs/ADVANCED-MVP.md).
 
 ## Local setup
 
@@ -31,7 +33,9 @@ To try the handoff, open the citizen demo, choose **Write a report**, submit a f
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Next.js | Optional legacy public-key alternative |
 | `SUPABASE_SERVICE_ROLE_KEY` | Worker only | Private service key; never put in browser code |
 | `MODEL_API_KEY` | Worker only | Private current Meta API credential |
-| `AI_PROVIDER` | Worker | `meta` by default; explicit `llama` legacy mode |
+| `AI_PROVIDER` | Worker | `meta` by default. Also accepts `gemini` and explicit legacy `llama` |
+| `GEMINI_API_KEY` | Worker or evaluation CLI | Private Google-issued credential when `AI_PROVIDER=gemini` |
+| `GEMINI_MODEL` | Worker or evaluation CLI | Gemini model enabled for the account and compatible with structured output |
 | `META_MODEL` | Worker | Configurable documented model; example `muse-spark-1.3` |
 | `META_API_BASE_URL` | Worker | Documented current base `https://api.meta.ai/v1` |
 | `LLAMA_API_KEY`, `LLAMA_MODEL` | Worker | Optional explicit legacy API configuration |
@@ -79,7 +83,7 @@ Each source has **Read translations** in the review desk. The worker requests En
 
 All 28 states and eight union territories have editable reading defaults. West Bengal defaults to Bengali, Maharashtra to Marathi and Tamil Nadu to Tamil. At intake, select a state or override the regional reading language. A bulk selection applies to the whole batch. Without a selection, a clearly reported state can supply the default. An unknown state leaves the third language open. If Hindi or English is the local choice, its existing reading carries the regional label. These defaults are product choices for a multilingual population. [Indian government overview of linguistic minorities](https://sansad.in/getFile/annex/269/AU132_H0oMbi.pdf?source=pqars)
 
-Apply migration 003 and run the Meta-enabled worker for new live reports. Older reports have no generated translations until reprocessed. The synthetic demo includes handwritten examples in **Water rising near school** and **Blocked road**. Newly entered demo text stays local and makes no model calls.
+Apply the migrations in order and run a worker with the selected AI provider for new live reports. Older reports have no generated translations until reprocessed. The synthetic demo includes handwritten examples in **Water rising near school** and **Blocked road**. Newly entered demo text stays local and makes no model calls.
 
 ## Testing
 
@@ -90,15 +94,17 @@ npm run build
 npm run test:e2e # Chrome locally; CI installs Chromium
 ```
 
-Tests exercise malformed provider responses, source grounding, prompt injection, unknowns, multilingual fixtures, private media, real synthetic FFmpeg processing, Postgres policies/lifecycle, stale workers and UI controls. Local S3 fixture and filesystem-link tests require normal loopback/filesystem permissions. PGlite tests verify SQL but do not certify hosted Supabase Auth, email, TUS or Realtime. The Trust panel shows **Not evaluated yet** until a labelled model evaluation has actually run. After configuring the key, `npm run evaluate` makes eight real model calls against the small synthetic `eval/labelled-v2.json` set and writes `eval/results.json`; redeploy to include the result. This explicit evaluation command is outside the database worker call budget. Development safeguard tests are not model accuracy metrics.
+Tests exercise malformed provider responses, source grounding, prompt injection, unknowns, multilingual fixtures, private media, real synthetic FFmpeg processing, Postgres policies/lifecycle, stale workers and UI controls. Local S3 fixture and filesystem-link tests require normal loopback/filesystem permissions. PGlite tests verify SQL but do not certify hosted Supabase Auth, email, TUS or Realtime. The Trust panel shows **Not evaluated yet** until a labelled model evaluation has actually run. After configuring the key, `npm run evaluate` runs the selected provider against 20 synthetic cases in `eval/labelled-v3.json` and writes `eval/results.json`; redeploy to include the result. This explicit evaluation command is outside the database worker call budget. Development safeguard tests are not model accuracy metrics.
 
 ## Deployment
 
 1. Publish the source to a GitHub repository after reviewing ignored files and running the checks above. Do not add `.env*`, `.data/`, media, database files or keys. This workspace does not automatically make a public repository.
 2. Import the repository into Vercel with the Next.js preset. `vercel.json` supplies the build/install commands. Set the public Supabase variables and `APP_ORIGIN`/site URL. Do not add the service-role key to a public variable. Deploy, then update Supabase redirect allowlists to the exact URL.
-3. Deploy the worker on a long-running Node/container host: `docker build -f Dockerfile.worker -t sahay-worker .`, then run it with private environment variables. It must have FFmpeg's installed platform binary, writable temporary space and outbound access to Supabase/Meta. A Vercel request handler is not the media worker.
+3. Deploy the worker on a long-running Node/container host: `docker build -f Dockerfile.worker -t sahay-worker .`, then run it with private environment variables. It must have FFmpeg's installed platform binary, writable temporary space and outbound access to Supabase and the selected model provider. A Vercel request handler is not the media worker.
 4. Configure project/host quotas and an API spending cap appropriate to the available credits. The call-count limit does not enforce a monetary cap. Start with one worker and concurrency 2. No paid resources have been provisioned by this project.
 5. Run the real-project smoke checks above before sharing a live operational URL. A public demo should display synthetic data and the prototype disclaimer.
+
+The operator can create a resource ledger at `/resources` and monitor actual jobs at `/system`. For a disposable local multi-connection PostgreSQL test, run `npm run test:concurrency` as described in the technical report. This exercises locks independently of PGlite.
 
 ## Remaining work
 

@@ -9,6 +9,8 @@ export function assessmentRecord(output: IntelligenceResult) {
     affected_people: output.affectedPeople,
     injuries: output.injuries,
     confidence: output.confidence,
+    model_run: output.modelRun ?? null,
+    field_assessments: output.fieldAssessments,
     explanation: output.explanation,
     flags: output.flags,
     evidence: output.evidence,

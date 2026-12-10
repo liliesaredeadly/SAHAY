@@ -6,7 +6,8 @@ import {maskPii} from '../../lib/security/pii';
 import type {mediaInput} from './requests';
 
 export async function registerMedia(db: SupabaseClient, input: z.infer<typeof mediaInput>) {
-  const {data, error} = await db.rpc('register_media', {
+  const {data, error} = await db.rpc(input.submissionKey ? 'register_offline_media' : 'register_media', {
+    ...(input.submissionKey ? {p_submission_key:input.submissionKey} : {}),
     p_report_id: input.reportId,
     p_kind: input.kind,
     p_filename: maskPii(input.filename.replace(/[\\/\x00-\x1f]/g, '_')),

@@ -4,7 +4,8 @@ The current application uses Next.js App Router and Supabase. The previous Vite/
 
 ```mermaid
 flowchart TD
-  Citizen[Citizen dashboard] --> Intake[Next.js intake: text, images, video, voice]
+  Citizen[Citizen dashboard] --> Device[Owner-scoped IndexedDB outbox]
+  Device --> Intake[Next.js intake: text, images, video, voice]
   Operator[Authenticated operator] --> Intake
   Intake --> Guard[Origin, schema, role, rate and PII checks]
   Guard --> DB[(Supabase PostgreSQL + RLS)]
@@ -12,12 +13,14 @@ flowchart TD
   Upload --> Raw[(Private raw media bucket)]
   DB --> Jobs[Durable jobs: atomic claims, leases, fencing]
   Jobs --> Worker[Separate bounded Node worker]
+  Jobs --> Monitor[Operator system status and failed jobs]
+  Monitor -->|Audited retry| Jobs
   Raw --> Worker
   Worker --> Media[Signature checks + FFmpeg / Sharp]
   Media --> Frames[Timestamped frames + separate PCM audio]
   Frames --> ASR[Documented Meta transcription adapter]
   Media --> Processed[(Private processed media bucket)]
-  ASR --> Extract[Extractor]
+  ASR --> Extract[Meta or Gemini structured extractor]
   Frames --> Extract
   Extract --> Disaster[Disaster classifier]
   Disaster --> Needs[Humanitarian needs classifier]
@@ -34,6 +37,8 @@ flowchart TD
   DB --> Receipts[Sender-scoped report receipts]
   Receipts --> Citizen
   Queue --> Review[Human Confirm / Edit / Reject / Verify]
+  Review -->|Human approval| Stock[Versioned capacity reservation]
+  Stock --> NeedState
   Review --> NeedState[Independent need lifecycles]
   NeedState --> History[All needs resolved: archive / reopen]
   Review --> Map[Human-verified coordinates only]
@@ -54,7 +59,7 @@ The public HTTP adapters are in `app/api/` and shared authentication and Supabas
 
 ## Independent dimensions
 
-Translation is a separate reading aid. Its versioned prompt and validation live in `domains/intelligence/translate.ts`. Source routing in `domains/reporting/regions.ts` uses the explicit regional preference or an unambiguous reported state. A separate Meta call generates all distinct target languages for each chunk. The worker checks output keys, preserved numeric literals and privacy masks, and obvious script mismatches. The fenced assessment transaction stores the readings with the individual original report. The operator opens them on demand through a report-scoped, RLS-protected endpoint. Translations never feed the priority or deduplication policies.
+Translation is a separate reading aid. Its versioned prompt and validation live in `domains/intelligence/translate.ts`. Source routing in `domains/reporting/regions.ts` uses the explicit regional preference or an unambiguous reported state. A separate call to the selected provider generates all distinct target languages for each chunk. The worker checks output keys, preserved numeric literals and privacy masks, and obvious script mismatches. The fenced assessment transaction stores the readings with the individual original report. The operator opens them on demand through a report-scoped, RLS-protected endpoint. Translations never feed the priority or deduplication policies.
 
 Disaster describes what happened. Need domains describe what assistance is requested. Each need has U0 immediate danger, U1 critical, U2 urgent, U3 moderate or U4 low; incident severity is separately S0 extreme through S4 low. Missing information remains null. Confidence expresses uncertainty and never silently reduces danger priority.
 
@@ -78,9 +83,15 @@ Supabase Auth verifies identities; profiles store server-controlled roles. New a
 
 ## Prompt structure
 
-`domains/intelligence/prompts.ts` contains versioned stage definitions. One bounded structured model request supplies candidates; explicit policy stages validate quoted source evidence, classify and rank, propose duplicates/resources, and audit claims. Trace entries distinguish model work from policy work. This avoids seven serial model calls on the critical path. The official Meta adapter remains configurable; legacy Llama mode is explicit and never receives unsupported video requests. No endpoint probing with private keys.
+`domains/intelligence/prompts.ts` contains versioned stage definitions. One bounded structured model request supplies candidates; explicit policy stages validate quoted source evidence, classify and rank, propose duplicates/resources, and audit claims. Trace entries distinguish model work from policy work. This avoids seven serial model calls on the critical path. The worker selects Meta, Gemini or legacy Llama using server-only configuration. Gemini handles text and normalized image frames. Speech transcription uses the Meta adapter. No endpoint probing with private keys.
 
 Text and transcribed assertions need exact source quotes. Visual observations remain observations with timestamps, never visual geolocation or exact population/injury claims. Rendered strings use React text nodes; arbitrary HTML is not accepted. Pattern-based PII masking and grounding checks are safeguards, not a mathematical proof of zero hallucinations. Ambiguous and failed analyses remain visible for human review.
+
+## Processing and coordination
+
+The worker emits a pulse every 30 seconds. After three crashed lease generations or three unsuccessful transient attempts, the durable job moves to the failed queue. PostgreSQL records job transitions and serves aggregate metrics to authenticated operators. A retry is checked against the observed claim generation. The web health endpoint reports process liveness independently of database or worker availability.
+
+Incident detail derives Received, Processing, Needs Verification, Verified, Assigned, In Progress, Resolved and Rejected from durable source processing, review, response stage and independent need status. Operators record inventory, check capability and available capacity, then approve a planning reservation. Stock rows are locked during approval, and closure or reassessment releases affected reservations. The production ledger starts empty.
 
 ## Verification and deployment
 

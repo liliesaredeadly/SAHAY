@@ -10,7 +10,7 @@ import {initials} from './domain-format';
 import {Button} from './ui/button';
 import './workspace.css';
 
-export type WorkspaceView = 'dashboard' | 'intake' | 'map' | 'history' | 'trust' | 'profile';
+export type WorkspaceView = 'dashboard' | 'intake' | 'map' | 'history' | 'trust' | 'profile' | 'system';
 
 const navigation = [
   {view: 'dashboard', label: 'Incident feed', short: 'Feed', Icon: LayoutGrid},

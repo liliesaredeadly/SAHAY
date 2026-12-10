@@ -4,7 +4,7 @@ import { INTELLIGENCE_JSON_SCHEMA } from '../domains/intelligence/schema';
 import type { AIProvider } from '../packages/core/src/types';
 import type { Evidence, Incident } from '../types/domain';
 
-const ev = (field: string, quote: string, source: Evidence['source'] = 'text', atSeconds: number | null = null): Evidence => ({ field, quote, source, atSeconds });
+const ev = (field: string, quote: string, source: Evidence['source'] = 'text', atSeconds: number | null = null): Evidence => ({ field, quote, source, atSeconds, confidence: null });
 const extraction = (overrides: Record<string, unknown> = {}) => ({ languages: ['en'], reportedLocation: null, affectedPeople: null, peopleText: null, injuries: null, confidence: .9, evidence: [], needs: [], observations: [], ...overrides });
 const provider = (data: unknown, configured = true): AIProvider => ({ name: 'test', model: 'test-model', configured, supportsVideo: true, async generate() { return { data, model: 'test-model', latencyMs: 1 }; } });
 function incident(id: string, text: string, location: string | null, overrides: Partial<Incident> = {}): Incident {
@@ -12,6 +12,48 @@ function incident(id: string, text: string, location: string | null, overrides: 
 }
 
 describe('seven-stage intelligence', () => {
+  it('persists grounded confidence per factual field and the actual model version',async()=>{
+    const text='Ward 4 school has 3 people waiting.';
+    const data=extraction({reportedLocation:'Ward 4 school',affectedPeople:3,peopleText:'3 people',confidence:.95,
+      evidence:[{...ev('reportedLocation','Ward 4 school'),confidence:.7},{...ev('affectedPeople','3 people'),confidence:.82}]});
+    const result=await runIntelligence({text},provider(data));
+    expect(result.modelRun).toMatchObject({provider:'test',model:'test-model',latencyMs:1});
+    expect(result.fieldAssessments).toMatchObject({reportedLocation:{confidence:.7,status:'reported'},affectedPeople:{confidence:.82,status:'reported'},injuries:{confidence:null,status:'missing',evidence:[]}});
+  });
+  it('abstains on conflicting locations, counts and injuries outside the model-selected sentence',async()=>{
+    const text='Ward 2 bridge has 3 people. Another caller reports 7 people. No injuries. One person is injured.';
+    const data=extraction({reportedLocation:'Ward 2 bridge',affectedPeople:3,peopleText:'3 people',injuries:'No injuries',
+      evidence:[ev('reportedLocation','Ward 2 bridge'),ev('affectedPeople','3 people'),ev('injuries','No injuries')]});
+    const result=await runIntelligence({text,reportedLocation:'Ward 5 school'},provider(data));
+    expect(result).toMatchObject({reportedLocation:null,affectedPeople:null,injuries:null});
+    expect(result.flags).toEqual(expect.arrayContaining(['conflicting_reported_location','conflicting_people_evidence','conflicting_injury_evidence']));
+    expect(result.fieldAssessments?.affectedPeople).toMatchObject({status:'conflicting',confidence:null});
+  });
+  it('retains both source places for a disputed field even when the model returns null',async()=>{
+    const text='One caller reports River School. Another says West Jetty.';
+    const result=await runIntelligence({text},provider(extraction({evidence:[ev('disputed_location','River School'),ev('disputed_location','West Jetty')]})));
+    expect(result.reportedLocation).toBeNull();
+    expect(result.fieldAssessments?.reportedLocation).toMatchObject({status:'conflicting',confidence:null,evidence:[{quote:'River School'},{quote:'West Jetty'}]});
+  });
+  it.each([
+    ['hi-Latn','Ward 9 school mein teen log phanse hain, paani badh raha hai.'],
+    ['bn-Latn','Jol barchhe, amra aatke achi.'],
+    ['bn','জল দ্রুত বাড়ছে, আমরা আটকা আছি।'],
+    ['hi','लोग फँसे हैं, पानी तेज़ी से बढ़ रहा है।'],
+  ])('flags an omitted explicit danger sentence in %s without inventing confidence',async(language,text)=>{
+    const result=await runIntelligence({text},provider(extraction({languages:[language],confidence:.15})));
+    expect(result.severity).toBe('S0');
+    expect(result.needs.find(need=>need.domain==='life_safety')).toMatchObject({urgency:'U0',confidence:null});
+  });
+  it.each(['This is a drill. People are drowning.','কেউ আটকা নেই, জল বাড়ছে।','Paani nahi badh raha, koi phanse nahi hain.'])('withholds the local immediate-danger rule for %s',async(text)=>{
+    const result=await runIntelligence({text},provider(extraction({evidence:[ev('urgency',text)]})));
+    expect(result.severity).not.toBe('S0');
+  });
+  it('flags a worsening water level with original evidence even when headcount and immediate danger remain unknown',async()=>{
+    const result=await runIntelligence({text:'জল দ্রুত বাড়ছে।'},provider(extraction({languages:['bn']})));
+    expect(result).toMatchObject({severity:null,affectedPeople:null,flags:expect.arrayContaining(['worsening_water_reported']),
+      evidence:expect.arrayContaining([expect.objectContaining({field:'worsening_water',quote:'জল দ্রুত বাড়ছে'})])});
+  });
   it('recognizes romanized Marathi and keeps unvalidated triage and ambiguous places with a reviewer',async()=>{
     const text='Maharashtra, madat havi';
     const result=await runIntelligence({text},provider(extraction({languages:['mr-Latn'],reportedLocation:'Maharashtra',
@@ -152,6 +194,12 @@ describe('seven-stage intelligence', () => {
 });
 
 describe('immutable-source duplicate suggestions', () => {
+  it('separates requests at identical landmarks when the immutable sources describe different disasters',()=>{
+    const place='Ward 4 school';
+    const flood=incident('a','Flood at Ward 4 school. We need rescue.',place);
+    const fire=incident('b','Fire at Ward 4 school. We need rescue.',place);
+    expect(duplicateCandidates(flood,[fire])).toEqual([]);
+  });
   it('refuses missing locations, common towns, unsupported edited locations and historical sources', () => {
     const current = incident('a', 'Ward 4 school: people trapped with water rising now.', 'Ward 4 school');
     expect(duplicateCandidates(current, [incident('b', current.reports[0]!.originalText, null), incident('c', 'Kolkata: people trapped now.', 'Kolkata'), incident('d', 'Unknown location: people trapped now.', 'Ward 4 school', { reports: [{ ...current.reports[0]!, originalText: 'Unknown location: people trapped now.', reportedLocation: null }] }), incident('e', 'Yesterday people trapped at Ward 4 school.', 'Ward 4 school')])).toEqual([]);

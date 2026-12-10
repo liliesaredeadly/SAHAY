@@ -1,7 +1,7 @@
 'use client';
 
 import {useState} from 'react';
-import {useSearchParams} from 'next/navigation';
+import {useRouter, useSearchParams} from 'next/navigation';
 import type {Incident, Profile, ReportReceipt} from '../types/domain';
 import {WorkspaceProvider, useWorkspace} from './workspace-provider';
 import {CitizenDashboard, CitizenShell} from './citizen-workspace';
@@ -12,6 +12,7 @@ import {ResolvedHistory} from './history';
 import {MapPage} from './map-page';
 import {TrustPage} from './trust-page';
 import {ProfilePage} from './profile-page';
+import {SystemStatus} from './system-status';
 
 export function DemoWorkspace({profile, incidents}: {profile: Profile; incidents: Incident[]}) {
   return <WorkspaceProvider profile={profile} demo initialIncidents={incidents}><DemoViews/></WorkspaceProvider>;
@@ -19,12 +20,14 @@ export function DemoWorkspace({profile, incidents}: {profile: Profile; incidents
 
 function DemoViews() {
   const params = useSearchParams();
+  const router = useRouter();
   const {incidents} = useWorkspace();
   const [ownReports, setOwnReports] = useState<Set<string>>(() => new Set());
   const [view, setView] = useState<WorkspaceView>('dashboard');
   const [intakeMode, setIntakeMode] = useState<'text' | 'media'>('text');
 
   function navigate(next: WorkspaceView, mode: 'text' | 'media' = 'text') {
+    if (params.get('view') === 'system') router.replace('/demo',{scroll:false});
     setIntakeMode(mode);
     setView(next);
     window.scrollTo(0, 0);
@@ -47,6 +50,7 @@ function DemoViews() {
       }))).sort((a,b) => b.submitted_at.localeCompare(a.submitted_at));
     return <CitizenShell><CitizenDashboard receipts={receipts}/></CitizenShell>;
   }
+  if (params.get('view') === 'system') return <WorkspaceShell demoView="system" onDemoNavigate={navigate}><SystemStatus/></WorkspaceShell>;
   return <WorkspaceShell demoView={view} onDemoNavigate={navigate}>
       {view === 'dashboard' && <Dashboard onIntake={mode => navigate('intake', mode)}/>}
       {view === 'intake' && <Intake key={intakeMode} initialMode={intakeMode} onComplete={() => navigate('dashboard')}/>}

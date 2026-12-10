@@ -1,9 +1,53 @@
 'use client';
-import{useEffect,useState}from'react';
-import{ShieldCheck}from'lucide-react';
-import{useWorkspace}from'./workspace-provider';
-import{request,errorMessage}from'../hooks/api';
-import{Card}from'./ui/card';
-interface TrustResult{status:'not_evaluated'|'evaluated';dataset:null|{name:string;version:string;samples:number;provenance:string};metrics:{extractionAccuracy:number|null;classificationAccuracy:number|null;urgencyAccuracy:number|null;verificationRate:number|null;duplicatePrecision:number|null;duplicateRecall:number|null;unsupportedClaimRate:number|null};note:string}
-const labels:Record<keyof TrustResult['metrics'],{title:string;description:string}>={extractionAccuracy:{title:'Extraction accuracy',description:'Agreement with labelled source facts.'},classificationAccuracy:{title:'Need classification accuracy',description:'Correct assignment to distinct humanitarian need domains.'},urgencyAccuracy:{title:'Urgency accuracy',description:'Agreement with labelled per-need urgency.'},verificationRate:{title:'Human verification rate',description:'Measured share requiring or receiving human verification.'},duplicatePrecision:{title:'Duplicate precision',description:'Proposed links that match the labelled event.'},duplicateRecall:{title:'Duplicate recall',description:'Labelled shared events identified for review.'},unsupportedClaimRate:{title:'Unsupported claim rate',description:'Assertions without sufficient source evidence.'}};
-export function TrustPage(){const{demo}=useWorkspace(),[data,setData]=useState<TrustResult|null>(null),[error,setError]=useState<string|null>(null);useEffect(()=>{if(demo){setData({status:'not_evaluated',dataset:null,metrics:{extractionAccuracy:null,classificationAccuracy:null,urgencyAccuracy:null,verificationRate:null,duplicatePrecision:null,duplicateRecall:null,unsupportedClaimRate:null},note:'The synthetic browser demo does not call a model or claim measured accuracy.'});return;}const controller=new AbortController();void request<TrustResult>('/api/trust',{signal:controller.signal}).then(setData).catch(cause=>{if(!controller.signal.aborted)setError(errorMessage(cause));});return()=>controller.abort();},[demo]);return <><div className="page-heading"><div><div className="eyebrow">EVIDENCE OVER ASSURANCE</div><h1>Trust has to be measured.</h1><p>Clear limits, visible uncertainty, and evaluation results when they exist.</p></div></div><Card className="trust-intro"><ShieldCheck aria-hidden="true"/><div><h2>{data?.status==='evaluated'?'Recorded evaluation evidence':'Not evaluated yet.'}</h2><p>{data?.note??'Loading the evaluation record…'}</p><p style={{marginTop:9}}>A confidence score is not proof. It never silently lowers immediate urgency. Human confirmation and independent location verification remain separate.</p></div></Card>{error&&<p className="error-notice" role="alert">{error}</p>}<div className="trust-grid">{Object.entries(labels).map(([key,label])=>{const value=data?.metrics[key as keyof TrustResult['metrics']];return <Card className="trust-metric" key={key}><strong>{value===null||value===undefined?'Not measured':`${(value*100).toFixed(1)}%`}</strong><h3>{label.title}</h3><p>{label.description}</p></Card>;})}</div>{data?.dataset&&<Card className="info-panel" style={{marginTop:20}}><h3>Evaluation provenance</h3><p>{data.dataset.name} · Version {data.dataset.version} · {data.dataset.samples} labelled samples</p><p>{data.dataset.provenance}</p></Card>}<p className="detail-note" style={{marginTop:20}}>Unknown values are not zero. Synthetic fixtures and passing software tests do not establish real emergency performance. No model can guarantee zero hallucinations.</p></>;}
+import {useEffect,useState} from 'react';
+import Link from 'next/link';
+import {ShieldCheck} from 'lucide-react';
+import {canReview} from '../types/domain';
+import type {EvaluationRecord,MetricKey} from '../domains/intelligence/evaluation';
+import {useWorkspace} from './workspace-provider';
+import {request,errorMessage} from '../hooks/api';
+import {Card} from './ui/card';
+import {Button} from './ui/button';
+
+const measures: Record<MetricKey,[string,string]> = {
+  priorityAgreement:['Priority agreement','Matches on the four feed tiers, using the most urgent incident or open need. S0, S1, U0 and U1 count as Critical.'],
+  falseEscalationRate:['False escalation rate','Share of labelled High, Medium or Low cases placed in the Critical tier.'],
+  criticalMissRate:['Critical miss rate','Share of labelled Critical cases placed in a lower tier or left unassessed.'],
+  extractionAccuracy:['Extraction accuracy','Exact matches for location, headcount and injury wording across labelled cases.'],
+  classificationAccuracy:['Classification accuracy','Cases matching both the labelled disaster and the full set of need domains.'],
+  urgencyAccuracy:['Urgency accuracy','Cases matching overall severity and every labelled per-need urgency.'],
+  verificationRate:['Manual review flag rate','Cases flagged by the pipeline for human verification.'],
+  duplicatePrecision:['Duplicate precision','Proposed links that match labelled pairs.'],
+  duplicateRecall:['Duplicate recall','Labelled links suggested for review.'],
+  unsupportedClaimRate:['Unsupported claim rate','Asserted location, headcount and injury values that disagree with the development labels.'],
+  processingP50Ms:['Median analysis time','Median elapsed time per case, including the model request and local assessment.'],
+  processingP95Ms:['95th percentile analysis time','Time covering 95% of evaluated cases. The timer starts when analysis begins.'],
+};
+
+export function TrustPage() {
+  const {demo,profile} = useWorkspace(), [data,setData] = useState<EvaluationRecord|null>(null), [error,setError] = useState<string|null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    void request<EvaluationRecord>('/api/trust',{signal:controller.signal}).then(setData).catch(cause=>{if(!controller.signal.aborted)setError(errorMessage(cause));});
+    return () => controller.abort();
+  },[]);
+  const title = error || data?.status === 'unavailable' ? 'Evaluation unavailable' : data?.status === 'evaluated' ? 'Recorded evaluation' : data ? 'Not evaluated yet.' : 'Loading evaluation…';
+  return <>
+    <div className="page-heading"><div><h1>Trust and evaluation</h1><p>Model and triage-policy performance against labelled source reports.</p></div>
+      {canReview(profile.role) && <Button asChild variant="outline" size="sm"><Link href={demo ? '/demo?view=system' : '/system'}>System status</Link></Button>}
+    </div>
+    <Card className="trust-intro"><ShieldCheck aria-hidden="true"/><div><h2>{title}</h2><p>{data?.note}</p>
+      {demo && data?.status === 'evaluated' && <p>This benchmark was run separately from the simulated reports in this browser session.</p>}
+      {data?.dataset && <><p>{data.dataset.name} · Version {data.dataset.version} · {data.dataset.samples} labelled cases</p><p>{data.dataset.provenance}</p>
+        <p>{[data.provider,data.model,data.runAt].filter(Boolean).join(' · ')}</p>
+        {data.versions && <details><summary>Assessment versions</summary><ul>{Object.values(data.versions).map(version=><li key={version}>{version}</li>)}</ul></details>}</>}
+    </div></Card>
+    {error && <p className="error-notice" role="alert">{error}</p>}
+    <div className="trust-grid">{(Object.keys(measures) as MetricKey[]).map(key=>{
+      const [heading,description]=measures[key], value=data?.metrics[key], count=data?.denominators?.[key];
+      const duration = key === 'processingP50Ms' || key === 'processingP95Ms';
+      const formatted = value == null ? 'Not measured' : duration ? `${Math.round(value).toLocaleString()} ms` : `${(value*100).toFixed(1)}%`;
+      return <Card className="trust-metric" key={key}><strong>{formatted}</strong><h3>{heading}</h3><p>{description}</p>{count != null && <small>Denominator · {count}</small>}</Card>;
+    })}</div>
+  </>;
+}

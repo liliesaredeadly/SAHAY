@@ -36,6 +36,11 @@
 .citizen-empty h3 {margin:8px 0 4px;font-size:1.1rem;}
 .citizen-foot {border-top:1px solid #d0d8cb;padding:18px 0 24px;color:#556455;font-size:.8rem;line-height:1.55;}
 .citizen-back {margin-bottom:8px;}
+.citizen-delivery {border-left:3px solid #63916e;padding:8px 14px;margin-bottom:20px;background:#edf2eb;color:#2b4433;font-size:.9rem;line-height:1.5;overflow-wrap:anywhere;}
+.citizen-delivery p {margin:3px 0;}
+.citizen-delivery ul {padding-inline-start:1.2em;max-height:16rem;overflow-y:auto;}
+.citizen-delivery button {padding:6px 12px;border:1px solid #869b88;border-radius:6px;background:#fffefa;}
+.citizen-delivery [role=alert] {color:#882d21;}
 .citizen-intake {background:#14232b;color:#eef4f1;border-radius:12px;color-scheme:dark;}
 .citizen-intake .intake-panel {max-width:none;}
 .citizen-intake :is(.ui-button,.intake-tabs button,.ui-input,select) {min-height:44px;}

@@ -1,6 +1,6 @@
-import type {Incident} from '../types/domain';
+import type {Incident, NeedStatus, Severity, Urgency} from '../types/domain';
 export interface IncidentFeed {items:Incident[];pending:Incident[];initialized:boolean}
-export function queueRank(incident: Incident): number {
+export function queueRank(incident: {severity: Severity|null; needs: ReadonlyArray<{status?: NeedStatus; urgency: Urgency|null}>}): number {
   const openNeeds = (incident.needs ?? []).filter(need => need.status !== 'RESOLVED');
   return Math.min(urgencyRank(incident.severity), ...openNeeds.map(need => urgencyRank(need.urgency)));
 }
