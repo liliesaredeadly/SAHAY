@@ -12,6 +12,9 @@
 .field-nav .side-link.active { background:#e9eee4; color:#203d29; }
 .field-nav .side-link:hover { background:#eff2ea; }
 .field-account { margin-left:auto; gap:10px; }
+.field-account .audience-link { display:inline-flex; align-items:center; min-height:44px; color:#334c37; font-size:12px; font-weight:650; text-decoration:underline; text-underline-offset:3px; }
+@media(min-width:761px) and (max-width:1040px) { .field-nav .side-link span {display:inline;} .field-nav .field-nav-inner {padding:0 14px;} }
+@media(max-width:420px) { .field-account {gap:6px;} .field-account .audience-link {font-size:11px;} }
 .workspace-mode { color:#63582c; display:inline-flex; align-items:center; gap:6px; font-size:12px; min-height:44px; }
 .workspace-mode svg,.field-safety svg { width:14px; height:14px; }
 .profile-disc { border-radius:50%; border:1px solid #c4cebd; background:#e2e9da; color:#33492d; font-weight:700; font-size:12px; width:44px; height:44px; display:grid; place-items:center; }

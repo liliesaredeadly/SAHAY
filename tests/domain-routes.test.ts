@@ -2,6 +2,9 @@ import {beforeEach, expect, it, vi} from 'vitest';
 import {POST as submitBulk} from '../app/api/reports/bulk/route';
 import {POST as review} from '../app/api/incidents/[id]/actions/route';
 import {GET as playback} from '../app/api/media/[id]/route';
+import {GET as feed} from '../app/api/incidents/route';
+import {GET as detail} from '../app/api/incidents/[id]/route';
+import {GET as audit} from '../app/api/incidents/[id]/audit/route';
 
 const {rpc, from, storage, auth} = vi.hoisted(() => ({
   rpc: vi.fn(), from: vi.fn(), storage: vi.fn(), auth: vi.fn(),
@@ -26,6 +29,16 @@ function post(path: string, body: unknown) {
 beforeEach(() => {
   vi.resetAllMocks();
   auth.mockResolvedValue({db: {rpc, from, storage: {from: storage}}, profile: {role: 'operator'}});
+});
+
+it('denies the citizen role access to operational routes before querying incidents', async () => {
+  auth.mockResolvedValue({db: {rpc, from}, profile: {role: 'citizen'}});
+  const req = new Request(origin+'/api/incidents');
+  for (const response of [await feed(req), await detail(req,context), await audit(req,context)]) {
+    expect(response.status).toBe(403);
+  }
+  expect(rpc).not.toHaveBeenCalled();
+  expect(from).not.toHaveBeenCalled();
 });
 
 it('bulk intake masks sources, preserves item positions and reuses keys on replay', async () => {

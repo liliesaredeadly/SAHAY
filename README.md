@@ -6,6 +6,15 @@ AI-powered disaster-response decision support, built with Next.js App Router, Ty
 
 Use synthetic data for the public demo. `/demo` is explicitly simulated and works without credentials. Operational pages require a configured Supabase project and sign-in. `/setup` explains the missing setup. No live cloud integration is implied by a successful local build.
 
+## Citizen and control-room dashboards
+
+| Workspace | Synthetic demo | Signed-in route | Actions |
+| --- | --- | --- | --- |
+| Citizen | `/demo?view=citizen` | `/citizen` | Write a report, attach or record media, follow the review status of your own submissions |
+| Control room | `/demo` | `/dashboard` | Review the priority feed, inspect sources, record decisions and track each need |
+
+To try the handoff, open the citizen demo, choose **Write a report**, submit a fictional message and open **View my reports**. Select **Control room demo** to review it, then **Citizen dashboard** to see the outcome. Both views share the same tab’s temporary data until you reload. In the signed-in app, **Refresh status** retrieves the latest review result. A reviewed receipt records a human decision and does not promise dispatch.
+
 ## Local setup
 
 1. Install Node.js 22.14 or later and run `npm ci`.
@@ -39,7 +48,7 @@ The current Meta adapter uses `POST /v1/chat/completions` with strict structured
 1. Create a Supabase project. Set its URL and publishable key locally; place the service-role key only in the worker environment.
 2. Apply every file in `supabase/migrations/` in filename order through the Supabase SQL editor, or run `supabase link --project-ref YOUR_PROJECT_REF` followed by `supabase db push` with the Supabase CLI. Review the migration first; use a fresh project for this prototype.
 3. In Auth settings, enable email/password and email confirmation. Set the site URL and allow `http://127.0.0.1:3000/api/auth/callback`, your deployed `/api/auth/callback`, and reset-password redirect paths. Configure an email provider for reliable delivery. Use the registration/login flow, not hard-coded demo accounts.
-4. New profiles default to `field_viewer`. Grant an initial operator/admin **as the project database administrator**, using the actual user's UUID: `update public.profiles set role = 'administrator' where id = 'USER_UUID';`. Never accept a role from signup metadata or allow self-promotion.
+4. Migration 004 makes `citizen` the default signup role. Existing profiles keep their assigned roles. On an upgraded project, review legacy field-viewer accounts and assign public reporters the citizen role before opening registration. Grant an initial operator/admin **as the project database administrator**, using the actual user's UUID: `update public.profiles set role = 'administrator' where id = 'USER_UUID';`. Never accept a role from signup metadata or allow self-promotion.
 5. The migration creates private `incident-media-raw` and `incident-media-processed` buckets and their policies. Ensure bucket limits allow the documented file types and 25 MiB maximum; images are capped at 8 MiB by the application. Enable the Storage API. Raw objects are quarantined; only validated processed objects get playback URLs.
 6. Enable Realtime for the incident, humanitarian-needs and report tables if the project configuration has disabled the migration's publication setup. Changes are still subject to RLS.
 7. Start the worker. Verify a synthetic text report, an upload, a live update, a second user's access denial, a need resolution and an audit trail against the real project.

@@ -1,0 +1,51 @@
+.citizen-shell {min-height:100dvh;display:flex;flex-direction:column;background:#f6f6f0;color:#1f3129;}
+.citizen-bar {background:#fffefa;border-bottom:1px solid #d7ddd2;}
+.citizen-bar>div {max-width:1024px;padding:0 24px;min-height:64px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.citizen-bar .brand {color:#1d3024;font-size:24px;letter-spacing:-1px;gap:9px;}
+.citizen-bar .brand small {display:none;}
+.citizen-bar .brand-mark {color:white;background:#a43821;border-color:#a43821;}
+.citizen-bar nav,.citizen-actions,.receipt-meta,.receipt-pages {display:flex;align-items:center;flex-wrap:wrap;gap:12px;}
+.citizen-bar nav a,.citizen-bar nav button,.citizen-back,.citizen-reports header button,.receipt-pages a {
+  display:inline-flex;align-items:center;gap:6px;min-height:44px;color:#344d3e;background:none;border:0;font:inherit;font-weight:600;font-size:.875rem;cursor:pointer;}
+.citizen-shell a:hover,.citizen-shell button:hover {text-decoration:underline;}
+.citizen-shell :focus-visible {outline:3px solid #3180a1;outline-offset:3px;}
+.citizen-shell svg {flex-shrink:0;}
+.citizen-bar nav svg,.citizen-reports header svg,.citizen-back svg,.receipt-meta svg {width:16px;height:16px;}
+.citizen-safety {padding:7px 16px;text-align:center;background:#e6ede3;color:#40513f;font-size:.775rem;}
+.citizen-main,.citizen-foot {width:min(100% - 40px,850px);margin:0 auto;}
+.citizen-main {flex:1;padding:clamp(24px,5vw,64px) 0 32px;}
+.citizen-intro h1,.citizen-main .page-heading h1 {color:#20352a;font-family:Georgia,serif;letter-spacing:-.045em;line-height:1.05;font-size:clamp(2.35rem,6vw,4.25rem);margin:0;}
+.citizen-intro>p,.citizen-main .page-heading p {max-width:46ch;color:#526257;line-height:1.55;margin:12px 0 20px;font-size:1.05rem;}
+.citizen-actions {gap:10px;}
+.citizen-actions a {display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:46px;border-radius:8px;padding:9px 17px;border:1px solid #acb8a9;background:#fffefa;color:#26392d;font-weight:650;}
+.citizen-actions a:first-child {background:#993720;border-color:#993720;color:white;}
+.citizen-actions svg {width:18px;height:18px;}
+.citizen-reports {margin-top:clamp(32px,5vw,52px);border-top:1px solid #c8d1c4;padding-top:16px;}
+.citizen-reports header,.receipt-top {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
+.citizen-reports h2 {font-size:1.5rem;letter-spacing:-.035em;}
+.citizen-reports ul {list-style:none;padding:0;margin:16px 0;display:grid;gap:12px;}
+.citizen-reports li,.citizen-empty {border:1px solid #d2dacc;border-radius:12px;background:#fffefa;padding:20px;}
+.receipt-top>span,.receipt-meta,.citizen-empty p {color:#506052;font-size:.85rem;}
+.receipt-state {font-size:.8rem;color:#594414;background:#f7eecf;padding:5px 10px;border-radius:20px;}
+.receipt-state.reviewed,.receipt-state.resolved {color:#234936;background:#e0efe1;}
+.receipt-state.rejected {color:#772e23;background:#f8e3db;}
+.citizen-reports li>p {line-height:1.6;overflow-wrap:anywhere;white-space:pre-wrap;margin:12px 0;}
+.receipt-meta span {display:inline-flex;align-items:center;gap:5px;overflow-wrap:anywhere;min-width:0;}
+.citizen-empty {margin-top:16px;text-align:center;padding:32px 16px;}
+.citizen-empty svg {width:24px;height:24px;color:#627363;}
+.citizen-empty h3 {margin:8px 0 4px;font-size:1.1rem;}
+.citizen-foot {border-top:1px solid #d0d8cb;padding:18px 0 24px;color:#556455;font-size:.8rem;line-height:1.55;}
+.citizen-back {margin-bottom:8px;}
+.citizen-intake {background:#14232b;color:#eef4f1;border-radius:12px;color-scheme:dark;}
+.citizen-intake .intake-panel {max-width:none;}
+.citizen-intake :is(.ui-button,.intake-tabs button,.ui-input,select) {min-height:44px;}
+.citizen-intake .intake-tabs button,.citizen-intake .field-label {font-size:.875rem;}
+.citizen-intake :is(.intake-hint,.intake-panel>p,.field-label small) {color:#b4c6d5;font-size:.8rem;}
+.citizen-intake :is(.text-area,.ui-input,select) {font-size:1rem;}
+@media(max-width:560px) {
+  .citizen-bar>div {padding:0 15px;min-height:55px;}
+  .citizen-main,.citizen-foot {width:calc(100% - 28px);}
+  .citizen-bar nav {gap:5px;}
+  .citizen-bar nav a,.citizen-bar nav button {font-size:.8rem;}
+  .citizen-intake .intake-tabs {flex-wrap:wrap;}
+}

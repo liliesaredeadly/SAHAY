@@ -3,7 +3,16 @@ export const DISASTERS = ['flood','cyclone','fire','earthquake','landslide','inf
 export const NEED_DOMAINS = ['food_water','rescue_evacuation','medical','life_safety','shelter','missing_persons','vulnerable_population','utilities','sanitation','other'] as const;
 export type DisasterDomain = typeof DISASTERS[number];
 export type NeedDomain = typeof NEED_DOMAINS[number];
-export type Role = 'administrator' | 'operator' | 'field_viewer';
+export type Role = 'administrator' | 'operator' | 'field_viewer' | 'citizen';
+export const canReview = (role: Role) => role === 'operator' || role === 'administrator';
+export interface ReportReceipt {
+  id: string;
+  submitted_at: string;
+  message: string;
+  place: string | null;
+  attachment_count: number;
+  review_status: 'received' | 'reviewed' | 'rejected' | 'resolved';
+}
 export type Urgency = 'U0'|'U1'|'U2'|'U3'|'U4';
 export type Severity = 'S0'|'S1'|'S2'|'S3'|'S4';
 export type NeedStatus = 'OPEN'|'ACKNOWLEDGED'|'IN_PROGRESS'|'RESOLUTION_PENDING'|'RESOLVED';

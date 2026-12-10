@@ -4,7 +4,7 @@ The current application uses Next.js App Router and Supabase. The previous Vite/
 
 ```mermaid
 flowchart TD
-  Citizen[Citizen / field viewer] --> Intake[Next.js intake: text, images, video, voice]
+  Citizen[Citizen dashboard] --> Intake[Next.js intake: text, images, video, voice]
   Operator[Authenticated operator] --> Intake
   Intake --> Guard[Origin, schema, role, rate and PII checks]
   Guard --> DB[(Supabase PostgreSQL + RLS)]
@@ -30,6 +30,9 @@ flowchart TD
   Readings --> DB
   DB --> Realtime[Supabase Realtime]
   Realtime --> Queue[Stable priority feed + arrival buffer]
+  Operator --> Queue
+  DB --> Receipts[Sender-scoped report receipts]
+  Receipts --> Citizen
   Queue --> Review[Human Confirm / Edit / Reject / Verify]
   Review --> NeedState[Independent need lifecycles]
   NeedState --> History[All needs resolved: archive / reopen]
@@ -71,7 +74,7 @@ An incident remains active while any need is unresolved. Resolution records iden
 
 Next.js serves auth, protected pages and validated API routes. It enqueues durable database work and never waits for FFmpeg or a full AI pipeline in an intake request. Browser uploads use authenticated Storage access with RLS; no service key is exposed. A standalone worker owns media processing and paid AI calls. Its claim generation prevents an expired worker from overwriting newer work or human edits. Processed media is served through short-lived signed URLs only after row access checks.
 
-Supabase Auth verifies identities; profiles store server-controlled roles. Registration defaults to field_viewer. Operators/admins review operational data; field viewers access permitted confirmed incidents and their own submissions. Mutations use transactional RPCs, optimistic versions and append-only audit records. Private raw media is quarantined until validation.
+Supabase Auth verifies identities; profiles store server-controlled roles. New accounts receive the citizen role. The citizen workspace (`/citizen`) submits through the reporting domain and reads the sender’s masked excerpts, attachment counts and review statuses through `my_report_receipts`. Its provider skips operational feed polling and Realtime subscriptions. The database binds receipts to the authenticated sender. Operators and administrators review the control room (`/dashboard`). Assigned field viewers can read permitted confirmed incidents and their own submissions. Mutations use transactional RPCs, optimistic versions and append-only audit records. Private raw media is quarantined until validation.
 
 ## Prompt structure
 

@@ -44,6 +44,7 @@ describe('Supabase transactional and role boundary',()=>{
     await db.exec('TRUNCATE storage.objects,rate_limits,ai_usage');
     await db.query("INSERT INTO auth.users(id,email,raw_user_meta_data) VALUES($1,'owner@example.test','{\"role\":\"administrator\"}'),($2,'other@example.test','{}'),($3,'operator@example.test','{}')",[owner,other,operator]);
     await db.query("UPDATE profiles SET role='operator' WHERE id=$1",[operator]);
+    await db.query("UPDATE profiles SET role='field_viewer' WHERE id IN ($1,$2)",[owner,other]);
     await asUser(owner);
   });
   afterAll(async()=>{await db?.close();});
@@ -65,9 +66,35 @@ describe('Supabase transactional and role boundary',()=>{
   });
 
   it('ignores signup role metadata and denies direct self-promotion',async()=>{
-    expect((await db.query<any>('SELECT role FROM profiles WHERE id=$1',[owner])).rows[0].role).toBe('field_viewer');
-    await expect(db.query("UPDATE profiles SET role='administrator' WHERE id=$1",[owner])).rejects.toThrow(/permission denied/);
-    await expect(rpc('admin_set_role',[owner,'administrator','Promote myself'])).rejects.toThrow(/FORBIDDEN/);
+    const citizen=crypto.randomUUID();
+    await db.exec('RESET ROLE');
+    await db.query("INSERT INTO auth.users (id,raw_user_meta_data) VALUES ($1,jsonb_build_object('role','administrator'))",[citizen]);
+    await asUser(citizen);
+    expect((await db.query<any>('SELECT role FROM profiles WHERE id=$1',[citizen])).rows[0].role).toBe('citizen');
+    await expect(db.query("UPDATE profiles SET role='administrator' WHERE id=$1",[citizen])).rejects.toThrow(/permission denied/);
+    await expect(rpc('admin_set_role',[citizen,'administrator','Promote myself'])).rejects.toThrow(/FORBIDDEN/);
+  });
+  it('shows citizens only their own masked receipt and its updated review status',async()=>{
+    const foreign=await submit('Other household',null);
+    const citizen=crypto.randomUUID();
+    await db.exec('RESET ROLE');
+    await db.query('INSERT INTO auth.users (id) VALUES ($1)',[citizen]);
+    await asUser(citizen);
+    const own=await submit('Need water. Call 9876543210',null);
+    const receipts=async()=> (await db.query('SELECT * FROM my_report_receipts(0)')).rows;
+    expect(await receipts()).toEqual([expect.objectContaining({id:own.report_id,review_status:'received',place:null,attachment_count:0})]);
+    expect(JSON.stringify(await receipts())).not.toContain('9876543210');
+    await expect(rpc('review_incident',[own.incident_id,1,'confirm',{},null])).rejects.toThrow(/FORBIDDEN/);
+    await asUser(operator);
+    for(const row of [foreign,own]) await rpc('review_incident',[row.incident_id,1,'confirm',{},'Verified']);
+    await asUser(citizen);
+    expect(await receipts()).toEqual([expect.objectContaining({id:own.report_id,review_status:'reviewed'})]);
+    expect((await db.query('SELECT id FROM incidents')).rows).toHaveLength(0);
+    expect((await db.query('SELECT id FROM original_reports')).rows).toEqual([{id:own.report_id}]);
+    expect((await db.query('SELECT id FROM incident_audit_logs')).rows).toHaveLength(0);
+    await asUser(other);
+    expect(await receipts()).toEqual([]);
+    expect((await db.query('SELECT id FROM incidents')).rows).toHaveLength(2);
   });
   it('masks private contacts even through direct authenticated database RPC calls',async()=>{
     const created=await submit('Name: Asha Das; help for 3 people. Contact +91 98765 43210, asha@example.test',null);
