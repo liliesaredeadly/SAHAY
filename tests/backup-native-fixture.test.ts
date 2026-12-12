@@ -1,6 +1,6 @@
 import {PGlite} from '@electric-sql/pglite';
 import {afterAll,expect,it} from 'vitest';
-import {captureRecoveryState,seedRecoveryFixture,verifyRecoveredAccess} from '../scripts/test-backup-recovery.mjs';
+import {captureRecoveryState,recoveryStateDifferences,seedRecoveryFixture,verifyRecoveredAccess} from '../scripts/test-backup-recovery.mjs';
 const database=new PGlite();
 type RecoveryRow={name:string;count:number;sha256:string};
 const table=(state:{rows:RecoveryRow[]},name:string)=>state.rows.find(row=>row.name===name);
@@ -22,3 +22,36 @@ it('validates the native-drill synthetic fixtures, complete row digests, indepen
   expect(table(after,'original_reports')?.count).toBe(3);
   expect(table(after,'processing_jobs')?.sha256).not.toBe(table(before,'processing_jobs')?.sha256);
 },60000);
+
+it('reports changed security/row hashes and counts without disclosing source values or SQL bodies',()=>{
+  const secret='SYNTHETIC_PRIVATE_VALUE_NOT_FOR_LOGS';
+  const before={tables:[],rows:[{schema:'public',name:'original_reports',count:3,sha256:'before'}],policies:[],roles:[],
+    functions:[{nspname:'public',proname:'read_private_report_source',arguments:'p_report_id uuid',definition:secret}],sequences:[]};
+  const after={...before,rows:[{schema:'public',name:'original_reports',count:2,sha256:'after'}],
+    functions:[{...before.functions[0],definition:'CHANGED_PRIVATE_SQL'}]};
+  const differences=recoveryStateDifferences(before,after);
+  expect(differences.map(section=>section.section)).toEqual(['rows','functions']);
+  expect(differences[0].changed[0].rowCounts).toEqual({expected:3,actual:2});
+  const logged=JSON.stringify(differences);
+  expect(logged).not.toContain(secret);expect(logged).not.toContain('CHANGED_PRIVATE_SQL');
+  expect(logged).toContain('public.original_reports');expect(logged).toContain('expectedHash');
+});
+
+it('distinguishes raw ACL representation changes from independently expanded privilege equality without suppressing a mismatch',()=>{
+  const permission={grantor:'postgres',grantee:'authenticated',privilege:'SELECT',grantable:false};
+  const table={schema:'public',name:'incidents',acl:['raw-before'],acl_semantics:[permission]};
+  const before={tables:[table],rows:[],policies:[],roles:[],functions:[],sequences:[]};
+  const after={...before,tables:[{...table,acl:['raw-after']}]};
+  const differences=recoveryStateDifferences(before,after);
+  expect(differences).toHaveLength(1);expect(differences[0].changed[0].fields.map(field=>field.field)).toEqual(['acl']);
+  expect(differences[0].changed[0].aclSemantics?.equal).toBe(true);
+});
+
+it('separates missing objects from record-order-only differences',()=>{
+  const first={rolname:'anon',rolsuper:false},second={rolname:'authenticated',rolsuper:false};
+  const before={tables:[],rows:[],policies:[],roles:[first,second],functions:[],sequences:[]};
+  const ordering=recoveryStateDifferences(before,{...before,roles:[second,first]});
+  expect(ordering[0].recordOrderingOnly).toBe(true);
+  const missing=recoveryStateDifferences(before,{...before,roles:[first]});
+  expect(missing[0].missing).toEqual(['authenticated']);expect(missing[0].recordOrderingOnly).toBe(false);
+});

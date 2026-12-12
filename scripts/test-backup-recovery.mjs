@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomBytes,randomUUID,createHash} from 'node:crypto';
 import {execFile} from 'node:child_process';
-import {promisify} from 'node:util';
+import {promisify,isDeepStrictEqual} from 'node:util';
 import {mkdir,mkdtemp,readFile,readdir,writeFile,rm,realpath} from 'node:fs/promises';
 import {join,resolve,relative,sep} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -12,6 +12,7 @@ import {createRecoveryManifest,reconcileObjects,validateRecoveryEndpoints,verify
 const run=promisify(execFile),schemas=['public','auth','storage'];
 const quote=value=>'"'+value.replaceAll('"','""')+'"';
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const fieldDigest=value=>digest({present:value!==undefined,value});
 const execute=(client,sql)=>client.exec?client.exec(sql):client.query(sql);
 async function identity(client,id='',role='authenticated'){
   assert(['authenticated','anon','service_role'].includes(role));
@@ -65,7 +66,8 @@ export async function seedRecoveryFixture(client){
 
 /** Compare complete synthetic rows and security definitions, not only counts. */
 export async function captureRecoveryState(client){
-  const tables=(await client.query("SELECT n.nspname AS schema,c.relname AS name,c.relrowsecurity AS rls,c.relforcerowsecurity AS force_rls,ARRAY(SELECT value::text FROM unnest(c.relacl) value ORDER BY value::text) AS acl FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=ANY($1::text[]) AND c.relkind='r' ORDER BY n.nspname,c.relname",[schemas])).rows;
+  const aclSemantics=(acl,type,owner)=>`(SELECT jsonb_agg(jsonb_build_object('grantor',pg_get_userbyid(a.grantor),'grantee',CASE WHEN a.grantee=0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END,'privilege',a.privilege_type,'grantable',a.is_grantable) ORDER BY pg_get_userbyid(a.grantor),CASE WHEN a.grantee=0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END,a.privilege_type,a.is_grantable) FROM aclexplode(coalesce(${acl},acldefault('${type}',${owner}))) a) AS acl_semantics`;
+  const tables=(await client.query("SELECT n.nspname AS schema,c.relname AS name,c.relrowsecurity AS rls,c.relforcerowsecurity AS force_rls,ARRAY(SELECT value::text FROM unnest(c.relacl) value ORDER BY value::text) AS acl,"+aclSemantics('c.relacl','r','c.relowner')+" FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=ANY($1::text[]) AND c.relkind='r' ORDER BY n.nspname,c.relname",[schemas])).rows;
   const rows=[];
   for(const table of tables){
     const values=(await client.query('SELECT to_jsonb(row)::text AS value FROM '+quote(table.schema)+'.'+quote(table.name)+' row ORDER BY to_jsonb(row)::text COLLATE "C"')).rows.map(row=>row.value);
@@ -73,9 +75,37 @@ export async function captureRecoveryState(client){
   }
   const policies=(await client.query('SELECT schemaname,tablename,policyname,permissive,roles,cmd,qual,with_check FROM pg_policies WHERE schemaname=ANY($1::text[]) ORDER BY schemaname,tablename,policyname',[schemas])).rows;
   const roles=(await client.query("SELECT rolname,rolcanlogin,rolsuper,rolbypassrls,rolinherit FROM pg_roles WHERE rolname IN ('anon','authenticated','service_role') ORDER BY rolname")).rows;
-  const functions=(await client.query('SELECT n.nspname,p.proname,pg_get_function_identity_arguments(p.oid) AS arguments,p.prosecdef,p.proconfig,ARRAY(SELECT value::text FROM unnest(p.proacl) value ORDER BY value::text) AS acl,pg_get_functiondef(p.oid) AS definition FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=ANY($1::text[]) ORDER BY n.nspname,p.proname,pg_get_function_identity_arguments(p.oid)',[schemas])).rows;
+  const functions=(await client.query('SELECT n.nspname,p.proname,pg_get_function_identity_arguments(p.oid) AS arguments,p.prosecdef,p.proconfig,ARRAY(SELECT value::text FROM unnest(p.proacl) value ORDER BY value::text) AS acl,'+aclSemantics('p.proacl','f','p.proowner')+',pg_get_functiondef(p.oid) AS definition FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=ANY($1::text[]) ORDER BY n.nspname,p.proname,pg_get_function_identity_arguments(p.oid)',[schemas])).rows;
   const sequences=(await client.query('SELECT schemaname,sequencename,start_value,min_value,max_value,increment_by,cycle,last_value FROM pg_sequences WHERE schemaname=ANY($1::text[]) ORDER BY schemaname,sequencename',[schemas])).rows;
   return {tables,rows,policies,roles,functions,sequences};
+}
+
+/** Diagnose strict reconciliation without logging citizen rows, SQL bodies, grants or connection details. */
+export function recoveryStateDifferences(expected,actual){
+  const names={tables:item=>item.schema+'.'+item.name,rows:item=>item.schema+'.'+item.name,
+    policies:item=>item.schemaname+'.'+item.tablename+'.'+item.policyname,roles:item=>item.rolname,
+    functions:item=>item.nspname+'.'+item.proname+'('+item.arguments+')',sequences:item=>item.schemaname+'.'+item.sequencename};
+  const differences=[];
+  for(const [section,name] of Object.entries(names)){
+    const before=expected[section],after=actual[section];
+    if(isDeepStrictEqual(before,after))continue;
+    const left=new Map((before??[]).map(item=>[name(item),item])),right=new Map((after??[]).map(item=>[name(item),item]));
+    const missing=[...left.keys()].filter(key=>!right.has(key)),extra=[...right.keys()].filter(key=>!left.has(key));
+    const changed=[];
+    for(const [key,value] of left){
+      const restored=right.get(key);if(!restored||isDeepStrictEqual(value,restored))continue;
+      const fields=[...new Set([...Object.keys(value),...Object.keys(restored)])].sort().filter(field=>!isDeepStrictEqual(value[field],restored[field]))
+        .map(field=>({field,expectedHash:fieldDigest(value[field]),actualHash:fieldDigest(restored[field])}));
+      /** @type {{name:string,expectedHash:string,actualHash:string,fields:Array<{field:string,expectedHash:string,actualHash:string}>,rowCounts?:{expected:number,actual:number},aclSemantics?:{equal:boolean,expectedCount:number,actualCount:number,expectedHash:string,actualHash:string}}} */
+      const entry={name:key,expectedHash:fieldDigest(value),actualHash:fieldDigest(restored),fields};
+      if(Array.isArray(value.acl_semantics)&&Array.isArray(restored.acl_semantics))entry.aclSemantics={equal:isDeepStrictEqual(value.acl_semantics,restored.acl_semantics),expectedCount:value.acl_semantics.length,actualCount:restored.acl_semantics.length,expectedHash:fieldDigest(value.acl_semantics),actualHash:fieldDigest(restored.acl_semantics)};
+      if(Number.isInteger(value.count)&&Number.isInteger(restored.count))entry.rowCounts={expected:value.count,actual:restored.count};
+      changed.push(entry);
+    }
+    differences.push({section,expectedCount:before?.length??0,actualCount:after?.length??0,expectedHash:fieldDigest(before),actualHash:fieldDigest(after),recordOrderingOnly:Array.isArray(before)&&Array.isArray(after)&&!missing.length&&!extra.length&&!changed.length,
+      missing:missing.slice(0,30),extra:extra.slice(0,30),changed:changed.slice(0,30),changedCount:changed.length,truncated:missing.length>30||extra.length>30||changed.length>30});
+  }
+  return differences;
 }
 
 export async function verifyRecoveredAccess(client,fixture){
@@ -164,7 +194,13 @@ export async function runNativeRecovery(){
     stage='restore-roles';await target.query(await readFile(join(output,'roles.sql'),'utf8'));
     stage='restore-database';await nativeTool('pg_restore',['--no-password','--exit-on-error','--single-transaction','--dbname=sahay_recovery_restore_test',join(output,'database.dump')],urls.target);
     stage='reconcile';
-    assert.deepEqual(await captureRecoveryState(target),baseline,'Restored row/security/sequence digests must match the source.');
+    const restoredState=await captureRecoveryState(target),differences=recoveryStateDifferences(baseline,restoredState);
+    if(differences.length){
+      const diagnostics={event:'synthetic_recovery_mismatch',sections:differences};
+      console.error(JSON.stringify(diagnostics));
+      await writeFile('.data/native-recovery-mismatch.json',JSON.stringify(diagnostics,null,2)+'\n');
+    }
+    assert.deepEqual(restoredState,baseline,'Restored row/security/sequence digests must match the source.');
     reconcileObjects(restoredManifest,(await target.query('SELECT bucket_id,name,metadata FROM storage.objects')).rows,(await target.query('SELECT storage_path,processed_path,uploaded_at,status FROM media_assets')).rows);
     stage='access-queue';const access=await verifyRecoveredAccess(target,fixture);
     const summary={scope:'isolated synthetic native PostgreSQL17 logical restore',separateClusters:true,migrations:fixture.migrations,tables:baseline.rows.length,rows:baseline.rows.reduce((sum,item)=>sum+item.count,0),objects:restoredManifest.objects.length,exactRowAndSecurityDigests:true,...access,durationMs:Date.now()-started,hostedBackupVerified:false,offsiteRecoveryVerified:false};
