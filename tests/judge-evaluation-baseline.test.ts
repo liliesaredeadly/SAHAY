@@ -42,6 +42,7 @@ it.each([
   {severity:'S9'},
   {needs:['unrecognized']},
   {urgencies:{life_safety:'U9'}},
+  {needs:[],urgencies:{medical:'U0'}},
 ])('rejects incomplete or invalid labels before calculating agreement: %j',invalid=>{
   const malformed={...fixture(),expected:{...fixture().expected,...invalid}};
   expect(()=>auditDevelopmentLabels([malformed])).toThrow();

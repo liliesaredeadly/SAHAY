@@ -76,6 +76,30 @@ it('does not read GPS for collapsed receipts when the auth session initializes',
   expect(rpc).not.toHaveBeenCalled();
 });
 
+it('expires an existing live-share status while its receipt is collapsed without collecting or revoking location',async()=>{
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-13T12:00:00Z'));
+  const instant=Date.now();
+  current={version:1,marker:{sessionId:crypto.randomUUID(),mode:'live',
+    startedAt:new Date(instant-899750).toISOString(),expiresAt:new Date(instant+250).toISOString(),
+    capturedAt:new Date(instant).toISOString(),receivedAt:new Date(instant).toISOString(),
+    latitude:21.05,longitude:88.88,accuracy:10}};
+  render(<ReportLocationSharing {...{ownerId,reportId}} demo={false}/>);
+  await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Private reporter location'})));
+  expect(screen.getByText('Live location shared')).toBeVisible();
+  fireEvent.click(screen.getByRole('button',{name:'Private reporter location'}));
+  expect(screen.getByRole('button',{name:'Private reporter location · Live location shared'})).toBeVisible();
+  const requests=rpc.mock.calls.length;
+
+  await act(async()=>vi.advanceTimersByTimeAsync(250));
+
+  expect(screen.getByRole('button',{name:'Private reporter location'})).toBeVisible();
+  expect(screen.queryByRole('button',{name:/Live location shared/})).toBeNull();
+  expect(rpc).toHaveBeenCalledTimes(requests);
+  expect(watchPosition).not.toHaveBeenCalled();
+  expect(rpc.mock.calls.some(([,args])=>args.p_action==='stop')).toBe(false);
+});
+
 it('keeps an accepted one-time share when its acknowledgement arrives while hidden',async()=>{
   await open();
   fireEvent.click(screen.getByRole('button',{name:'Share my location once'}));

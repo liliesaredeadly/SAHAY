@@ -25,3 +25,26 @@ it('compares the actual feed tier when a need outranks severity and treats S0 an
   expect(measure([expected],[{...output,severity:'S3'}],[[]])).toMatchObject({priorityAgreement:0,criticalMissRate:1});
   expect(measure([{...fixture,expected:{...fixture.expected,severity:'S2'}}],[{...output,severity:'S4',needs:[medical]}],[[]])).toMatchObject({falseEscalationRate:1});
 });
+
+it('exposes an immediate-priority downgrade even when the four-tier Critical metric agrees',()=>{
+  const immediate={...fixture,expected:{...fixture.expected,severity:'S0' as const}};
+  const measured=measure([immediate],[{...output,severity:'S1'}],[[]]);
+  expect(measured).toMatchObject({priorityAgreement:1,criticalMissRate:0,immediateDangerMissRate:1,
+    denominators:{immediateDangerMissRate:1}});
+});
+
+it('measures immediate need priority independently of severity and keeps other cases out of its denominator',()=>{
+  const immediate={...fixture,expected:{...fixture.expected,severity:'S3' as const,
+    needs:['medical' as const],urgencies:{medical:'U0' as const}}};
+  const medical={domain:'medical' as const,title:'Medical',urgency:'U0' as const,confidence:null,explanation:'',evidence:[]};
+  expect(measure([immediate,fixture],[{...output,severity:'S3',needs:[medical]},output],[[],[]])).toMatchObject({
+    immediateDangerMissRate:0,denominators:{immediateDangerMissRate:1}});
+  expect(measure([fixture],[output],[[]])).toMatchObject({immediateDangerMissRate:null,denominators:{immediateDangerMissRate:0}});
+});
+
+it('separates recalled positive facts from the Unknown matches in field agreement',()=>{
+  const labelled={...fixture,expected:{...fixture.expected,location:'Ward 4 school',people:2,injuries:'Broken leg'}};
+  const measured=measure([labelled,fixture],[{...output,reportedLocation:' Ward 4 School ',affectedPeople:9},output],[[],[]]);
+  expect(measured).toMatchObject({extractionAccuracy:4/6,nonNullFactRecall:1/3,denominators:{nonNullFactRecall:3}});
+  expect(measure([fixture],[output],[[]])).toMatchObject({nonNullFactRecall:null,denominators:{nonNullFactRecall:0}});
+});

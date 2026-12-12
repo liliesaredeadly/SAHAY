@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {configuredProvider} from '../domains/intelligence/provider';
 import {effectiveAiLimit} from '../domains/intelligence/budget';
 import {runIntelligence,duplicateCandidates} from '../domains/intelligence/pipeline';
-import {measure} from '../domains/intelligence/evaluation';
+import {measure,EVALUATION_MEASUREMENT_VERSION} from '../domains/intelligence/evaluation';
 import {parseLabelledDataset,parseLabelledFixtures} from '../domains/intelligence/evaluation-labels';
 import {INTELLIGENCE_VERSIONS} from '../domains/intelligence/prompts';
 import {mapIncident} from '../domains/review/incident-mapper';
@@ -71,7 +71,7 @@ export async function evaluate(args=process.argv.slice(2)) {
   const {denominators,...metrics} = measure(dataset.fixtures,outputs,incidents.map(incident=>duplicateCandidates(incident,incidents)), elapsedMs);
   const models = new Set(outputs.map(output => output.modelRun?.model ?? provider.model));
   const result = {status:'evaluated',executionMode:'live_metered',dataset:{name:dataset.name,version:dataset.version,samples:dataset.fixtures.length,provenance:dataset.provenance},
-    provider:provider.name,model:[...models].join(', '),versions:INTELLIGENCE_VERSIONS,runAt:new Date().toISOString(),metrics,denominators,
+    provider:provider.name,model:[...models].join(', '),versions:INTELLIGENCE_VERSIONS,measurementVersion:EVALUATION_MEASUREMENT_VERSION,runAt:new Date().toISOString(),metrics,denominators,
     note:'This run measured the extraction and triage policy together on synthetic development cases. Independent operational validation is pending.'};
   const temporary = `eval/results.${randomUUID()}.tmp`;
   try {

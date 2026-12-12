@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import {afterEach,expect,it,vi} from 'vitest';
-import {cleanup,render,screen} from '@testing-library/react';
+import {cleanup,render,screen,within} from '@testing-library/react';
 import {TrustPage} from './trust-page';
 const workspace = vi.hoisted(()=>({demo:true,profile:{role:'operator'}}));
 vi.mock('./workspace-provider',()=>({useWorkspace:()=>workspace}));
@@ -24,6 +24,19 @@ it('keeps metrics unmeasured without a run and limits system status navigation t
   vi.stubGlobal('fetch',vi.fn(async()=>Response.json({status:'not_evaluated',metrics:{},dataset:null,note:'No recorded run'})));
   render(<TrustPage/>);
   expect(await screen.findByText('No recorded run')).toBeVisible();
-  expect(screen.getAllByText('Not measured')).toHaveLength(12);
+  expect(screen.getAllByText('Not measured')).toHaveLength(14);
   expect(screen.queryByRole('link',{name:'System status'})).toBeNull();
+});
+
+it('shows measured recall and immediate misses with their own cohorts and method version',async()=>{
+  vi.stubGlobal('fetch',vi.fn(async()=>Response.json({status:'evaluated',measurementVersion:'2.0.0',
+    metrics:{nonNullFactRecall:.5,immediateDangerMissRate:1},denominators:{nonNullFactRecall:6,immediateDangerMissRate:2},
+    dataset:{name:'Development set',version:'test',samples:4,provenance:'Synthetic labels'},note:'Recorded benchmark'})));
+  render(<TrustPage/>);
+  expect(await screen.findByText('Measurement method · 2.0.0')).toBeVisible();
+  const recall=screen.getByRole('heading',{name:'Reported-fact recall'}).parentElement!;
+  const immediate=screen.getByRole('heading',{name:'Immediate-priority miss rate'}).parentElement!;
+  expect(within(recall).getByText('50.0%')).toBeVisible();expect(within(recall).getByText('Denominator · 6')).toBeVisible();
+  expect(within(immediate).getByText('100.0%')).toBeVisible();expect(within(immediate).getByText('Denominator · 2')).toBeVisible();
+  expect(within(immediate).getByText(/An S0 to S1 downgrade counts as a miss/)).toBeVisible();
 });

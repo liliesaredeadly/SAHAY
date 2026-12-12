@@ -168,6 +168,16 @@ export function ReportLocationSharing({reportId, ownerId, demo}: {reportId: stri
     };
   }, [demo, reportId, ownerId, revoke, load]);
 
+  const expiresAt=state?.marker?.expiresAt;
+  useEffect(() => {
+    const end=Date.parse(expiresAt??'');
+    if (!Number.isFinite(end)) return;
+    const remaining=end-Date.now();
+    if (remaining<=0) {setNow(Date.now()); return;}
+    const timer=window.setTimeout(()=>setNow(Date.now()),remaining);
+    return ()=>window.clearTimeout(timer);
+  }, [expiresAt]);
+
   useEffect(() => {
     if (!open || !accountMatches) return;
     setNow(Date.now());

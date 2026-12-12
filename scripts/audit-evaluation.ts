@@ -21,17 +21,14 @@ export function auditDevelopmentLabels(input:unknown) {
     people:fixtures.filter(fixture=>fixture.expected.people!==null).length,
     injuries:fixtures.filter(fixture=>fixture.expected.injuries!==null).length,
   };
-  const positiveFacts=Object.values(fieldSupport).reduce((sum,value)=>sum+value,0);
-  const immediate=fixtures.filter(fixture=>fixture.expected.severity==='S0'||
-    Object.values(fixture.expected.urgencies??{}).some(urgency=>urgency==='U0')).length;
   return {
     mode:'offline_label_audit' as const,modelCalls:0,samples:fixtures.length,
     labelledPositiveFields:fieldSupport,
     alwaysAbstain:{
       fieldAgreementIncludingUnknowns:measured.extractionAccuracy,
-      nonNullFactRecall:{value:positiveFacts?0:null,denominator:positiveFacts},
+      nonNullFactRecall:{value:measured.nonNullFactRecall,denominator:measured.denominators.nonNullFactRecall},
       criticalMissRate:measured.criticalMissRate,
-      immediateDangerMissRate:{value:immediate?1:null,denominator:immediate},
+      immediateDangerMissRate:{value:measured.immediateDangerMissRate,denominator:measured.denominators.immediateDangerMissRate},
     },
     note:'A high unknown-field agreement can coexist with zero recall of reported facts and missed emergencies. This diagnostic does not measure AI accuracy, calibration, translation, media, or operational performance.',
   };

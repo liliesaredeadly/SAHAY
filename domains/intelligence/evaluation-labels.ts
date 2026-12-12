@@ -10,7 +10,8 @@ const fixtureSchema=z.object({
     disaster:z.enum(DISASTERS).nullable(),needs:z.array(z.enum(NEED_DOMAINS)),
     urgencies:z.partialRecord(z.enum(NEED_DOMAINS),z.enum(['U0','U1','U2','U3','U4']).nullable()).optional(),
     severity:z.enum(['S0','S1','S2','S3','S4']).nullable(),
-  }).strict(),
+  }).strict().refine(expected=>Object.keys(expected.urgencies??{}).every(domain=>
+    expected.needs.some(need=>need===domain)),{message:'Urgency labels must refer to a labelled need.',path:['urgencies']}),
 }).strict();
 const fixturesSchema=z.array(fixtureSchema).min(1,'Every labelled case needs a recorded output.');
 const datasetSchema=z.object({

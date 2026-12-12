@@ -1,0 +1,41 @@
+name: Synthetic PostgreSQL restore
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  native-restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Client and both servers share PostgreSQL17; no cloud account or hosted secret is used.
+    container: postgres:17
+    services:
+      sahay-recovery-source:
+        image: postgres:17
+        env:
+          POSTGRES_DB: sahay_recovery_source_test
+          POSTGRES_PASSWORD: ${{ github.run_id }}-synthetic-${{ github.run_attempt }}
+        options: --health-cmd pg_isready --health-interval 3s --health-timeout 3s --health-retries 15
+      sahay-recovery-target:
+        image: postgres:17
+        env:
+          POSTGRES_DB: sahay_recovery_restore_test
+          POSTGRES_PASSWORD: ${{ github.run_id }}-synthetic-${{ github.run_attempt }}
+        options: --health-cmd pg_isready --health-interval 3s --health-timeout 3s --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run test:restore
+        env:
+          SAHAY_RUN_SYNTHETIC_RESTORE: 'yes'
+          SAHAY_RECOVERY_SOURCE_URL: postgres://postgres:${{ github.run_id }}-synthetic-${{ github.run_attempt }}@sahay-recovery-source:5432/sahay_recovery_source_test
+          SAHAY_RECOVERY_TARGET_URL: postgres://postgres:${{ github.run_id }}-synthetic-${{ github.run_attempt }}@sahay-recovery-target:5432/sahay_recovery_restore_test
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: synthetic-native-recovery-summary
+          path: .data/native-recovery-result.json
+          if-no-files-found: error

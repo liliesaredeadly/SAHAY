@@ -20,3 +20,11 @@ it('distinguishes absent and invalid evaluation records',async()=>{
   expect(await (await GET()).json()).toMatchObject({status:'not_evaluated',metrics:{priorityAgreement:null}});
   expect(await (await GET()).json()).toMatchObject({status:'unavailable',metrics:{criticalMissRate:null}});
 });
+
+it('retains separately measured fact recall and immediate misses without inventing historical values',async()=>{
+  vi.mocked(readFile).mockResolvedValue(JSON.stringify({...base,measurementVersion:'2.0.0',
+    metrics:{...metrics,nonNullFactRecall:.5,immediateDangerMissRate:1},
+    denominators:{nonNullFactRecall:6,immediateDangerMissRate:2}}));
+  expect(await (await GET()).json()).toMatchObject({status:'evaluated',measurementVersion:'2.0.0',
+    metrics:{nonNullFactRecall:.5,immediateDangerMissRate:1},denominators:{nonNullFactRecall:6,immediateDangerMissRate:2}});
+});

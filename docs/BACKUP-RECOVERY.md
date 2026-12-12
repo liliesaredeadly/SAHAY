@@ -20,14 +20,38 @@ Commands operate on local files only and refuse existing destination directories
 
 Creation and restore use the same portable filename rules: no case/canonical-name collisions, reserved Windows names, trailing dots/spaces or unsafe path characters; paths are at most32 levels. Destination junctions are resolved before enforcing separation from the input. Unsupported inputs fail before an archive is published; files are never silently renamed or discarded.
 
+## Isolated native PostgreSQL17 rehearsal
+
+The 13 December 2026 audit found that encrypted file restoration and the PGlite snapshot were already tested, but there was no native `pg_dump` → encryption → `pg_restore` rehearsal or database-to-object-byte reconciliation. The new `npm run test:restore` command fills that synthetic testing gap. It cannot export or restore a hosted project.
+
+The [synthetic recovery workflow](../.github/workflows/recovery.yml) creates two disposable PostgreSQL17 services and runs matching PostgreSQL17 client binaries in a PostgreSQL17 job container. It uses generated fixture passwords, no production secrets and no cloud backup service. Local execution requires the same client major version and two separately initialized disposable PostgreSQL17 clusters. The fixtures must have the exact database names shown below, an empty user schema, and no existing application roles. Ordinary production endpoints and arbitrary database names are rejected.
+
+```powershell
+# Synthetic fixture values only; these are not production credentials.
+$env:SAHAY_RUN_SYNTHETIC_RESTORE = 'yes'
+$env:SAHAY_RECOVERY_SOURCE_URL = 'postgres://postgres:synthetic-test-only@127.0.0.1:55439/sahay_recovery_source_test'
+$env:SAHAY_RECOVERY_TARGET_URL = 'postgres://postgres:synthetic-test-only@127.0.0.1:55440/sahay_recovery_restore_test'
+npm run test:restore
+```
+
+The command verifies different PostgreSQL cluster system identifiers before applying the application's existing migrations to the synthetic source. It never uses `--clean`, drops a database, or restores over existing application objects. It rechecks target emptiness immediately before restore. Only loopback servers, or the two exact isolated GitHub service hostnames inside GitHub Actions, are accepted.
+
+The rehearsal creates independent synthetic citizen, operator and administrator identities; multilingual exact source text; a human-confirmed/resolved incident; retained audit history; an expired worker lease; and separately captured raw/processed object bytes. It exports a repeatable-read PostgreSQL snapshot, encrypts the dump, explicit non-login role fixture and object bytes with the existing local archive tool, decrypts into a new directory, and checks the complete manifest/checksums before any restore SQL. Missing, unexpected, duplicate or inconsistent object references fail verification. A parent link escaping the capture directory is rejected before object bytes are read.
+
+After native restore, it compares every fixture table's exact row digest, RLS flags, policies, table/function grants, function definitions and sequence state. Independent account checks then verify owner isolation, privileged access, anonymous/direct-private-source denial, retained human resolution, expired-lease recovery and rejection of the old worker generation. No model/provider request or emergency message occurs, and the AI allowance remains unchanged.
+
+Successful execution writes a non-sensitive `.data/native-recovery-result.json` summary. Failure logs contain only a fixed stage and safe error code, never connection URLs, passwords, native-client stderr or source contents. Synthetic plaintext/dump/archive scratch files are removed after the run; the summary survives. CI publishes only that summary artifact after a successful job. An isolated drill's elapsed time does not establish a production RTO or RPO.
+
+`npm run test:recovery` also runs the manifest/endpoint guard regressions and local PGlite validation of the native drill's synthetic fixtures. A PGlite fixture pass is not a native dump/restore pass. The native CI job must actually complete before its result can be claimed. Neither result verifies real Supabase Auth password/session recovery, hosted Storage replication, offsite retention, production configuration or a complete hosted restore.
+
 ## Production recovery gate
 
-Before inviting operational use, assign a backup owner, offsite encrypted destination, key custodian, retention and incident recovery objectives. Suggested pilot targets are a24-hour recovery point and4-hour recovery time; these are proposed targets until a timed full rehearsal proves them.
+Before inviting operational use, assign a backup owner, offsite encrypted destination, key custodian, retention and incident recovery objectives. Suggested pilot targets are a 24-hour recovery point and 4-hour recovery time; these are proposed targets until a timed full rehearsal proves them.
 
 1. Capture/checksum complete consistent exports and private media; verify encrypted artifacts and key recovery, then copy them to the authorized offsite destination.
 2. Restore into a new isolated project/database. Never run recovery over the active project as a verification step. Restore roles/schema before data in the order required by the current CLI guide, and rebuild private buckets/object bytes and Auth/provider configuration securely.
 3. Reconcile report/incident/need/audit/job/object totals and exact checksums; verify RLS with independent citizen/operator/admin/field-viewer accounts. Check that raw sources stay restricted, human decisions survive, expired leases recover and resolved incidents retain evidence.
-4. Test authentication/session/redirects, private playback, explicit tracking consent and worker readiness without dispatching or sending emergency messages. Reserve any live model calls within the unchanged25-total ceiling.
+4. Test authentication/session/redirects, private playback, explicit tracking consent and worker readiness without dispatching or sending emergency messages. Reserve any live model calls within the unchanged 25-call lifetime ceiling.
 5. Record measured recovery point/time and sign off before changing application connections. Preserve the old deployment/database and the restore evidence until rollback is no longer needed.
 
 Application resolution never deletes incident evidence. This change adds no automatic incident/raw-message retention purge. Cancelled-upload cleanup only removes explicitly cancelled objects after authority checks; accepted media and important incident/audit records remain. Choose a documented data-retention policy before real citizen operations.

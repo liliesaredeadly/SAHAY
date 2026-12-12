@@ -13,7 +13,9 @@ const measures: Record<MetricKey,[string,string]> = {
   priorityAgreement:['Priority agreement','Matches on the four feed tiers, using the most urgent incident or open need. S0, S1, U0 and U1 count as Critical.'],
   falseEscalationRate:['False escalation rate','Share of labelled High, Medium or Low cases placed in the Critical tier.'],
   criticalMissRate:['Critical miss rate','Share of labelled Critical cases placed in a lower tier or left unassessed.'],
+  immediateDangerMissRate:['Immediate-priority miss rate','Share of labelled S0 or U0 cases downgraded below immediate priority or left unassessed. An S0 to S1 downgrade counts as a miss here.'],
   extractionAccuracy:['Extraction field agreement','Exact label agreement for location, headcount and injury wording, including matches where both are Unknown. This is not a validated real-world accuracy measure.'],
+  nonNullFactRecall:['Reported-fact recall','Share of labelled location, headcount and injury facts extracted correctly. Unknown label matches do not increase this measure.'],
   classificationAccuracy:['Classification accuracy','Cases matching both the labelled disaster and the full set of need domains.'],
   urgencyAccuracy:['Urgency accuracy','Cases matching overall severity and every labelled per-need urgency.'],
   verificationRate:['Manual review flag rate','Cases flagged by the pipeline for human verification.'],
@@ -40,6 +42,7 @@ export function TrustPage() {
       {demo && data?.status === 'evaluated' && <p>This benchmark was run separately from the simulated reports in this browser session.</p>}
       {data?.dataset && <><p>{data.dataset.name} · Version {data.dataset.version} · {data.dataset.samples} labelled cases</p><p>{data.dataset.provenance}</p>
         <p>{[data.provider,data.model,data.runAt].filter(Boolean).join(' · ')}</p>
+        {data.measurementVersion && <p>Measurement method · {data.measurementVersion}</p>}
         {data.versions && <details><summary>Assessment versions</summary><ul>{Object.values(data.versions).map(version=><li key={version}>{version}</li>)}</ul></details>}</>}
     </div></Card>
     {error && <p className="error-notice" role="alert">{error}</p>}
