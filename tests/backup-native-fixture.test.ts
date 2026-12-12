@@ -3,6 +3,7 @@ import {afterAll,expect,it} from 'vitest';
 import {captureRecoveryState,recoveryStateDifferences,seedRecoveryFixture,verifyRecoveredAccess} from '../scripts/test-backup-recovery.mjs';
 const database=new PGlite();
 type RecoveryRow={name:string;count:number;sha256:string};
+type SecurityTable={schema:string;name:string;owner:string;column_acl_semantics:Array<{column:string;grantor:string;grantee:string;privilege:string;grantable:boolean}>};
 const table=(state:{rows:RecoveryRow[]},name:string)=>state.rows.find(row=>row.name===name);
 afterAll(()=>database.close());
 it('validates the native-drill synthetic fixtures, complete row digests, independent roles and lease-recovery assertions locally',async()=>{
@@ -15,6 +16,12 @@ it('validates the native-drill synthetic fixtures, complete row digests, indepen
   expect(before.roles).toHaveLength(3);
   expect(before.policies.length).toBeGreaterThan(0);
   expect(before.functions.length).toBeGreaterThan(0);
+  const securityTables:SecurityTable[]=before.tables;
+  const weather=securityTables.find(item=>item.schema==='public'&&item.name==='weather_areas');
+  expect(weather?.owner).toBe('postgres');
+  expect(weather?.column_acl_semantics).toHaveLength(7);
+  expect(weather?.column_acl_semantics).toEqual(expect.arrayContaining(['owner_id','state','district','language','latitude','longitude','version'].map(column=>({column,grantor:'postgres',grantee:'authenticated',privilege:'SELECT',grantable:false}))));
+  expect(securityTables.find(item=>item.schema==='public'&&item.name==='weather_notice_state')?.column_acl_semantics).toContainEqual({column:'touched_at',grantor:'postgres',grantee:'service_role',privilege:'SELECT',grantable:false});
   const verification=await verifyRecoveredAccess(database,fixture);
   expect(verification).toMatchObject({citizenIsolation:true,humanResolutionPreserved:true,expiredLeaseRecovered:true,staleGenerationRejected:true,aiCalls:0});
   // The audit digest must change after authorized recovery/read checks; row counts alone cannot detect content changes.
