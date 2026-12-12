@@ -1,6 +1,6 @@
 import {afterAll,expect,it,vi} from 'vitest';
 import {PGlite} from '@electric-sql/pglite';
-import {readFile,readdir,writeFile} from 'node:fs/promises';
+import {mkdir,readFile,readdir,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import sharp from 'sharp';
 import {processJob,type ClaimedJob} from '../services/process-job';
@@ -160,5 +160,6 @@ it('reconciles100 burst receipts,5 operator workflows and a200-per-hour logical 
  expect((await db.query("SELECT id FROM incident_audit_logs WHERE action='report_received'")).rows).toHaveLength(100);
  await identity(citizen);expect((await db.query('SELECT id FROM original_reports')).rows).toEqual([{id:receipts[0].report_id}]);expect((await rpc('read_private_report_source',[receipts[0].report_id])).text).toBe(sources[0].raw);
  const summary={mode:'isolated sequential SQL and fake-provider rehearsal',sources:100,uniqueReceipts:new Set(receipts.map(row=>row.report_id)).size,identicalReplays:10,changedReplayRejected:true,operators:5,decisionsPerOperator:20,logicalArrivalSpacingMs:18_000,logicalRatePerHour:200,logicalArrivalSpanMs:sources.at(-1)!.arrivalMillis,localReservations:25,actualProviderNetworkCalls:0,midpointJobs:{done:99,failed:1},finalJobs:{done:100,failed:0},assessments:101,retainedFailureAssessments:1,operatorRequeues:1,recoveryKeptHumanClosure:true,allIncidentsResolvedByHumans:true,originalsRetained:100,notes:'Not a hosted throughput/concurrency/model-accuracy result. Real PostgreSQL races are a separate gate.'};
+ await mkdir('.data',{recursive:true});
  await writeFile('.data/disaster-simulation-result.json',JSON.stringify(summary,null,2)+'\n');
 },120_000);
