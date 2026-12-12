@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import {useEffect,useState, type FormEvent} from 'react';
+import {useEffect,useRef,useState, type FormEvent} from 'react';
 import type {Incident} from '../types/domain';
 import {incidentLifecycle} from '../domains/review/lifecycle';
 import type {ResourcePlan} from '../domains/review/resources';
@@ -19,19 +19,23 @@ const actionLabels = {
 type Decision = {action:keyof typeof actionLabels;version:number;needId?:string;resourceId?:string;reservationId?:string;label?:string};
 
 export function IncidentOperations({incident,onAction,busy}:{incident:Incident;onAction:DetailProps['onAction'];busy:boolean}) {
+  const generation=useRef(0);
+  const [planPage,setPlanPage]=useState(0),[paging,setPaging]=useState(false);
   const [show,setShow] = useState(false), [refresh,setRefresh] = useState(0);
   const [plan,setPlan] = useState<ResourcePlan|null>(null), [error,setError] = useState(''), [decisionError,setDecisionError] = useState('');
   const [needId,setNeedId] = useState(''), [resourceId,setResourceId] = useState('');
   const [decision,setDecision] = useState<Decision|null>(null), [notes,setNotes] = useState(''), [quantity,setQuantity] = useState('1'), [saving,setSaving] = useState(false);
   useEffect(() => {
     if (!show) return;
-    const controller = new AbortController();
-    setPlan(null); setError('');
+    const controller = new AbortController(),current=++generation.current;
+    setPlanPage(0);setPaging(false);setPlan(null); setError('');
     request<ResourcePlan>(`/api/operational/resources?incident=${encodeURIComponent(incident.id)}`,{signal:controller.signal})
-      .then(value => {if(!controller.signal.aborted) setPlan(value);})
+      .then(value => {if(!controller.signal.aborted&&current===generation.current) setPlan(value);})
       .catch(cause => {if(!controller.signal.aborted) setError(errorMessage(cause));});
-    return () => controller.abort();
+    return () => {controller.abort();generation.current++;};
   },[show,incident.id,incident.version,refresh]);
+
+  async function moreAvailability(){if(paging||!plan?.hasMore)return;const current=generation.current;setPaging(true);setError('');try{const next=await request<ResourcePlan>(`/api/operational/resources?incident=${encodeURIComponent(incident.id)}&page=${planPage+1}`);if(current!==generation.current)return;setPlan(previous=>previous?{resources:[...new Map([...previous.resources,...next.resources].map(r=>[r.id,r])).values()],reservations:[...new Map([...previous.reservations,...next.reservations].map(r=>[r.id,r])).values()],hasMore:next.hasMore}:next);setPlanPage(n=>n+1);}catch(cause){if(current===generation.current)setError(errorMessage(cause));}finally{if(current===generation.current)setPaging(false);}}
 
   const needs = incident.needs.filter(need => need.status!=='RESOLVED');
   const need = needs.find(need => need.id===needId) ?? needs[0];
@@ -88,9 +92,11 @@ export function IncidentOperations({incident,onAction,busy}:{incident:Incident;o
             <Button type="button" size="sm" variant="outline" disabled={busy||!verified||resource.available<1||held}
               onClick={()=>open({action:'approve_resource',needId:need.id,resourceId:resource.id,label:resource.name+' · '+resource.base+' · '+resource.unit})}>Review reservation</Button>
             {!verified&&<p className="detail-note">Confirm the incident assessment to approve a reservation.</p>}
-          </>:<p>No inventory is recorded for {needNames[need.domain].toLowerCase()}.</p>}
+          </>:<p>{plan.hasMore?'No matching inventory is loaded yet. Load more availability pages.':`No inventory is recorded for ${needNames[need.domain].toLowerCase()}.`}</p>}
         </>:<p>Record an unresolved humanitarian need to match inventory.</p>}
         <p className="detail-note">Approval holds planning capacity. An operator coordinates any physical deployment separately.</p>
+        {plan.hasMore&&<Button type="button" variant="outline" disabled={paging} onClick={()=>void moreAvailability()}>{paging?'Loading availability…':'Load more availability'}</Button>}
+        <p className="detail-note">{plan.hasMore?'More matching inventory or reservations are available.':'All matching inventory and reservations from this check are loaded.'} Refresh availability after other operators make changes.</p>
         <Link href="/resources">Manage resource inventory</Link>
       </>}
     </div>}

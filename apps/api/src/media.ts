@@ -4,9 +4,11 @@ import { resolve } from 'node:path';
 import ffmpeg from '@ffmpeg-installer/ffmpeg';
 import ffprobe from 'ffprobe-static';
 import { AppError } from './errors.ts';
+import { measurePacketTiming, packetTimingArgs } from '../../../domains/media/packet-timing.ts';
+import {VIDEO_SECONDS,VIDEO_DURATION_LIMIT} from '../../../domains/media/limits.ts';
 
 export const MAX_VIDEO_BYTES = 25 * 1024 * 1024;
-export const MAX_VIDEO_SECONDS = 30;
+export const MAX_VIDEO_SECONDS = VIDEO_SECONDS;
 export interface VideoProbe {
   durationSeconds: number; bytes: number; width: number; height: number; fps: number;
   format: 'mp4' | 'webm' | 'ogg'; videoCodec: string; audioCodecs: string[];
@@ -67,14 +69,25 @@ export async function probeVideo(path: string): Promise<VideoProbe> {
     const video = streams.find((stream) => stream.codec_type === 'video' && !stream.disposition?.attached_pic);
     const actualFormat = String(probed.format?.format_name ?? '');
     if (!video || (format === 'mp4' && !actualFormat.includes('mp4')) || (format === 'webm' && !actualFormat.includes('webm')) || (format === 'ogg' && !actualFormat.includes('ogg'))) throw invalidMedia();
-    const durationSeconds = Math.max(numeric(probed.format?.duration), ...streams.map((stream) => numeric(stream.duration)));
-    if (!(durationSeconds > 0)) throw invalidMedia();
-    if (durationSeconds > MAX_VIDEO_SECONDS + 0.25) throw new AppError('VIDEO_TOO_LONG', 'Video uploads must be at most 30 seconds.', 400);
     const width = numeric(video.width); const height = numeric(video.height);
-    const fps = rate(video.avg_frame_rate) || rate(video.r_frame_rate);
     if (!Number.isInteger(width) || !Number.isInteger(height) || width < 2 || height < 2
-      || !((width <= 3840 && height <= 2160) || (width <= 2160 && height <= 3840))
-      || !(fps > 0 && fps <= 60) || rate(video.r_frame_rate) > 60) throw invalidMedia();
+      || !((width <= 3840 && height <= 2160) || (width <= 2160 && height <= 3840))) throw invalidMedia();
+    const nominalRate = rate(video.r_frame_rate);
+    let fps = rate(video.avg_frame_rate) || nominalRate;
+    const usableHeaderRate = fps > 0 && fps <= 60 && nominalRate <= 60;
+    let durationSeconds = Math.max(numeric(probed.format?.duration), ...streams.map((stream) => numeric(stream.duration)));
+    if (format === 'webm' && (durationSeconds <= 0 || !usableHeaderRate)) {
+      const timing = await run(ffprobe.path, ['-v', 'error', '-protocol_whitelist', 'file,pipe', ...packetTimingArgs, path], 15_000, true);
+      const measured = measurePacketTiming(timing, usableHeaderRate ? undefined : video.index);
+      if (durationSeconds <= 0) durationSeconds = measured.duration;
+      // Variable-rate browser captures can report a timestamp frequency as the nominal frame rate.
+      if (!usableHeaderRate) fps = measured.frameRate;
+    } else if (!usableHeaderRate) {
+      throw invalidMedia();
+    }
+    if (!(fps > 0 && fps <= 60)) throw invalidMedia();
+    if (durationSeconds <= 0) throw invalidMedia();
+    if (durationSeconds > VIDEO_DURATION_LIMIT) throw new AppError('VIDEO_TOO_LONG', 'Video uploads must be at most 30 seconds, allowing 0.25 seconds for container timing.', 400);
     return { durationSeconds, bytes: file.size, width, height, fps, format, videoCodec: String(video.codec_name ?? ''),
       audioCodecs: streams.filter((stream) => stream.codec_type === 'audio').map((stream) => String(stream.codec_name ?? '')) };
   } catch (error) {

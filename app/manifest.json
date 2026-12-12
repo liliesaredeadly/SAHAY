@@ -1,0 +1,14 @@
+{
+  "id": "/citizen",
+  "name": "SAHAY Citizen",
+  "short_name": "SAHAY",
+  "start_url": "/citizen",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f6f0",
+  "theme_color": "#253b30",
+  "icons": [
+    {"src":"/sahay-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"/sahay-512.png","sizes":"512x512","type":"image/png"}
+  ]
+}

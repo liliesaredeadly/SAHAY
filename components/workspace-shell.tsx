@@ -57,6 +57,7 @@ export function WorkspaceShell({children, demoView, onDemoNavigate}: {
           <Link href="/dashboard" aria-label="Sahay home"><Brand/></Link>}
         <nav aria-label="Workspace navigation">{navigation.slice(0, 4).map(item => navItem(item))}</nav>
         <div className="field-account">
+          <Link className="audience-link" href={demo?'/demo?view=rescue':'/rescue'}>Rescue tasks</Link>
           <Link className="audience-link" href={demo?'/demo?view=citizen':'/citizen'}>Citizen dashboard</Link>
           {demo ? <Link href="/setup" className="workspace-mode"><FlaskConical aria-hidden="true"/>Synthetic demo</Link> :
             <Link href="/trust" className="workspace-mode"><ShieldCheck aria-hidden="true"/>Private workspace</Link>}

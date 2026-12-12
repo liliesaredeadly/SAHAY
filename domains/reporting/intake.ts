@@ -3,14 +3,13 @@ import {randomUUID} from 'node:crypto';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import type {z} from 'zod';
 import {dbError, HttpError} from '../../lib/security/http';
-import {maskPii} from '../../lib/security/pii';
 import {bulkItemKey} from './idempotency';
 import {bulkReportInput, reportInput} from './requests';
 
 export async function submitReport(db: SupabaseClient, input: z.infer<typeof reportInput>) {
   const {data, error} = await db.rpc('submit_localized_report', {
-    p_text: maskPii(input.text),
-    p_location: input.reportedLocation ? maskPii(input.reportedLocation) : null,
+    p_text: input.text,
+    p_location: input.reportedLocation ?? null,
     p_channel: input.channel,
     p_idempotency_key: input.idempotencyKey ?? randomUUID(),
     p_region: input.region ?? null,
@@ -28,7 +27,7 @@ export async function submitBulkReports(db: SupabaseClient, batch: string, input
       errors.push({index, error: 'Use a nonempty message of at most 12,000 characters.'});
       return [];
     }
-    const text = maskPii(checked.data.text);
+    const text = checked.data.text;
     return [{
       index, text,
       idempotency_key: bulkItemKey(batch, index, text),

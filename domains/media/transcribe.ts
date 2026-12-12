@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { maskPii } from '../../packages/core/src/pipeline';
+import {boundedJson} from '../../packages/core/src/response';
 
 export interface TranscriberConfig { provider?: 'meta' | 'llama'; apiKey?: string; model?: string; timeoutMs?: number; baseUrl?: string; fetch?: typeof fetch }
 export interface TranscriptionInput { audio: Uint8Array; filename?: string; signal?: AbortSignal }
@@ -62,7 +63,7 @@ export function createTranscriber(config: TranscriberConfig = {}): { transcribe(
       const request = async (): Promise<TranscriptionResult> => {
         const response = await transport('https://api.meta.ai/v1/asr/transcribe', { method: 'POST', redirect: 'error', headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' }, body, signal: controller.signal });
         if (!response.ok) { void response.body?.cancel().catch(() => undefined); return failed('transcription_upstream_error'); }
-        const parsed = responseSchema.safeParse(await response.json());
+        const parsed = responseSchema.safeParse(await boundedJson(response,2_097_152,controller.signal));
         if (!parsed.success) return failed('invalid_transcription_response');
         const result = parsed.data;
         if (Math.abs(result.audioDurationMs / 1000 - duration) > .5 || result.turns.some(turn => turn.endMs < turn.startMs || turn.endMs > result.audioDurationMs)) return failed('invalid_transcription_response');

@@ -6,6 +6,12 @@ AI-powered disaster-response decision support, built with Next.js App Router, Ty
 
 Use synthetic data for the public demo. `/demo` is explicitly simulated and works without credentials. Operational pages require a configured Supabase project and sign-in. `/setup` explains the missing setup. No live cloud integration is implied by a successful local build.
 
+The real application is deployed for a **limited public beta** at [sahay-livid-nine.vercel.app](https://sahay-livid-nine.vercel.app). The latest deployment and verification are recorded in the [Vercel release record](docs/VERCEL-RELEASE-2026-12-12.md), alongside the broader [12 December readiness report](docs/PRODUCTION-READINESS-2026-12-12.md). Approved SQL units 01–03 are applied; optional indexes remain deferred. The source repository is [liliesaredeadly/SAHAY](https://github.com/liliesaredeadly/SAHAY), with private visibility. Use the [documented npm test commands](docs/TESTING.md) for bounded owned-browser cleanup.
+
+Use [real sign-up](https://sahay-livid-nine.vercel.app/register) or [sign in](https://sahay-livid-nine.vercel.app/login) for a Supabase-backed workspace. The separate [control-room demo](https://sahay-livid-nine.vercel.app/demo) and [citizen demo](https://sahay-livid-nine.vercel.app/demo?view=citizen) use prepared fixtures; newly entered demo reports remain unassessed and make no model calls. For a synthetic walkthrough, open **Water rising near school**, inspect its original and translations, then resolve one need and check that the other stays open.
+
+As observed on **11 December 2026**, the Railway website and Singapore worker were online and Supabase was configured through migration 013. A hosted synthetic rehearsal passed password/cookie authentication, image processing and private playback, AI assessment and English/Hindi/Bengali readings, independent need resolution, owner receipts, audit and responding-team location updates. Temporary accounts and exact test objects were cleaned up. Live public email signup and password recovery passed; Brevo IP blocking stays enabled with only the approved Supabase sending IP authorized. See the dated [deployment record](docs/DEPLOYMENT.md), [verification record](docs/VERIFICATION.md) and [12 December Vercel release](docs/VERCEL-RELEASE-2026-12-12.md) for the subsequent deployment, evidence and limits. A submission-video link is not yet recorded.
+
 ## Citizen and control-room dashboards
 
 | Workspace | Synthetic demo | Signed-in route | Actions |
@@ -13,13 +19,29 @@ Use synthetic data for the public demo. `/demo` is explicitly simulated and work
 | Citizen | `/demo?view=citizen` | `/citizen` | Write a report, attach or record media, follow the review status of your own submissions |
 | Control room | `/demo` | `/dashboard` | Review the priority feed, inspect sources, record decisions and track each need |
 
+Registration offers **Citizen** and **Control-room staff**. Both start with citizen permissions. A staff selection records a request. An administrator can open **Profile → Control-room access requests**, verify the account ID, add a note and grant operator access. The next sign-in opens the control room. Apply migration 009 for staff requests and nearby reports.
+
+On the citizen dashboard, **Use my location** requests browser permission for a single lookup. SAHAY rounds the search point to two decimal places and uses it to find up to 30 active, confirmed incidents with verified coordinates within 10 km. Citizens see the incident category, severity and distance band. Source messages, exact pins, identities and media stay in the existing private review flow. The synthetic demo uses a sample location in Kolkata.
+
 To try the handoff, open the citizen demo, choose **Write a report**, submit a fictional message and open **View my reports**. Select **Control room demo** to review it, then **Citizen dashboard** to see the outcome. Both views share the same tab’s temporary data until you reload. In the signed-in app, **Refresh status** retrieves the latest review result. A reviewed receipt records a human decision and does not promise dispatch.
 
 For the Advanced MVP, see the [technical report, operating instructions and verification results](docs/ADVANCED-MVP.md).
 
+### Citizen location, warnings and disconnected delivery
+
+- Apply migrations 010–012 in order to enable report-specific location sharing, fallback intake and account-linked weather preferences. Restart the web server and worker after configuring an integration.
+- Open **Your area** in the citizen header. **Detect my location** requests a fresh device position in both the demo and signed-in workspace. Check the coordinates and device accuracy, adjust the pin on the map, or enter a street or landmark. **Remember this pin on this device** saves the full point locally when you confirm. District matching receives coordinates rounded to two decimal places and can suggest a nearby postal locality. Search also accepts locality names and six-digit PIN codes. Confirm the warning district and bulletin language before saving. Locality searches use SAHAY’s indexed [GeoNames directory](domains/locations/SOURCES.md).
+- **Rain warnings** relays active official SACHET bulletins for the selected district. It displays the issuer, original guidance, language and validity. Feed outages show the last check. The public demo uses a labeled exercise. [Source and district directory notes](domains/weather/SOURCES.md)
+- Each submitted receipt offers a private one-time position or **15-minute live location**. Location acquisition needs permission and HTTPS or localhost. Keep the web page visible during live sharing. An operator opens the reporter point separately from the verified incident site. Offline stops pause device tracking immediately and queue revocation. The server also enforces the live expiry.
+- Apply migration 013 to enable **Responding team location** on a report. An operator or administrator opens the original source in the review desk, confirms a team is responding, and shares its name, status and manually selected position. The report owner can see that private update on their receipt and open the point in Maps. Update times distinguish these control-room reports from live GPS; every share expires after 30 minutes unless updated. Staff can stop sharing, and closing or relinking the incident clears the position. Reopening does not restore it. This records a human-confirmed response update and does not automatically dispatch a team or calculate arrival times.
+- In a citizen text or media report, **Choose incident location** offers device detection, area and PIN-code search, a typed landmark, and a map. A locality search adds a place name. To attach a precise pin, use the device position at the incident or move the map beneath the pin and confirm. A keyboard user can pan with arrows and press Enter. Offline reporting still accepts a landmark or manually entered coordinates.
+- The worker checks opt-in delivery every three minutes when configured. Run `npm run alerts:configure -- <public-project-email-or-https-page>` with the project's actual sender contact to generate the VAPID pair in the ignored local environment. Restart the web server and worker. For hosted services, supply `WEATHER_VAPID_PUBLIC`, `WEATHER_VAPID_PRIVATE` and `WEATHER_VAPID_SUBJECT` in their server environments. Citizens enable notifications on each supported device. On iPhone, open the installed Home Screen web app.
+- Optional weather texts require a configured Twilio messaging service and `WEATHER_TWILIO_ACCOUNT`, `WEATHER_TWILIO_TOKEN` and `WEATHER_TWILIO_SERVICE`. The worker uses the account's confirmed phone only after a separate opt-in. Phone verification through SAHAY also requires a configured Supabase Auth SMS provider. Delivery depends on local carrier coverage and the provider's sender, consent and template requirements.
+- The hotspot exercise runs locally with `node --import tsx scripts/relay.ts --local-demo`. A real station needs a local access point and persistent storage. It can accept a report during a backhaul outage, then forward when connectivity returns. The gateway and station guide covers inbound SMS setup, receipts and a disconnected exercise. [Fallback delivery guide](docs/DELIVERY.md)
+
 ## Local setup
 
-1. Install Node.js 22.14 or later and run `npm ci`.
+1. Install Node.js 22.x (22.14 or later within that major version) and run `npm ci`.
 2. Copy `.env.example` to `.env.local`. Keep `.env.local` and `.env` ignored. The worker reads `.env.local` first, then `.env`; never paste a secret into chat or commit one.
 3. Run `npm run dev`, then open `http://127.0.0.1:3000/demo`.
 4. Configure Supabase as below. Run `npm run worker` in a second terminal for queued AI/media processing. Without the worker, reports remain queued; review and intake remain available.
@@ -31,7 +53,7 @@ For the Advanced MVP, see the [technical report, operating instructions and veri
 | `NEXT_PUBLIC_SUPABASE_URL` | Next.js + worker | Supabase project URL |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Next.js | Browser-safe project key; RLS still required |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Next.js | Optional legacy public-key alternative |
-| `SUPABASE_SERVICE_ROLE_KEY` | Worker only | Private service key; never put in browser code |
+| `SUPABASE_SERVICE_ROLE_KEY` | Worker and server-side fallback intake | Private database credential for processing jobs and accepting authenticated gateway reports |
 | `MODEL_API_KEY` | Worker only | Private current Meta API credential |
 | `AI_PROVIDER` | Worker | `meta` by default. Also accepts `gemini` and explicit legacy `llama` |
 | `GEMINI_API_KEY` | Worker or evaluation CLI | Private Google-issued credential when `AI_PROVIDER=gemini` |
@@ -39,7 +61,7 @@ For the Advanced MVP, see the [technical report, operating instructions and veri
 | `META_MODEL` | Worker | Configurable documented model; example `muse-spark-1.3` |
 | `META_API_BASE_URL` | Worker | Documented current base `https://api.meta.ai/v1` |
 | `LLAMA_API_KEY`, `LLAMA_MODEL` | Worker | Optional explicit legacy API configuration |
-| `AI_MAX_CALLS` | Worker | Shared database call budget, default 1000; not a dollar budget |
+| `AI_MAX_CALLS` | Worker | Explicit shared lifetime reservation ceiling, integer `1..25`; missing, `0` or invalid disables paid work and retains manual review. Not a dollar budget. |
 | `AI_RPM` | Worker | Actual model/ASR requests per worker, default 12/minute |
 | `WORKER_CONCURRENCY` | Worker | Concurrent jobs, default 2, maximum 4 |
 | `APP_ORIGIN` | Next.js | Exact deployed site origin; local `http://127.0.0.1:3000` |
@@ -49,8 +71,8 @@ The current Meta adapter uses `POST /v1/chat/completions` with strict structured
 
 ## Supabase setup and migrations
 
-1. Create a Supabase project. Set its URL and publishable key locally; place the service-role key only in the worker environment.
-2. Apply every file in `supabase/migrations/` in filename order through the Supabase SQL editor, or run `supabase link --project-ref YOUR_PROJECT_REF` followed by `supabase db push` with the Supabase CLI. Review the migration first; use a fresh project for this prototype.
+1. Create a Supabase project and set its URL and publishable key locally. Put the service-role key in the worker's private environment and the web server's private environment if using SMS or hotspot intake.
+2. A fresh installation needs the canonical files in `supabase/migrations/` in filename order, including the later dated security and reliability migrations. Review them before applying through the Supabase SQL editor or CLI. For an existing project, reconcile its migration history and apply only unapplied migrations. The configured hosted project already includes the three approved 12 December updates; do not replay them. Deferred proposals in `docs/proposals/` are not installation migrations.
 3. In Auth settings, enable email/password and email confirmation. Set the site URL and allow `http://127.0.0.1:3000/api/auth/callback`, your deployed `/api/auth/callback`, and reset-password redirect paths. Configure an email provider for reliable delivery. Use the registration/login flow, not hard-coded demo accounts.
 4. Migration 004 makes `citizen` the default signup role. Existing profiles keep their assigned roles. On an upgraded project, review legacy field-viewer accounts and assign public reporters the citizen role before opening registration. Grant an initial operator/admin **as the project database administrator**, using the actual user's UUID: `update public.profiles set role = 'administrator' where id = 'USER_UUID';`. Never accept a role from signup metadata or allow self-promotion.
 5. The migration creates private `incident-media-raw` and `incident-media-processed` buckets and their policies. Ensure bucket limits allow the documented file types and 25 MiB maximum; images are capped at 8 MiB by the application. Enable the Storage API. Raw objects are quarantined; only validated processed objects get playback URLs.
@@ -85,6 +107,8 @@ All 28 states and eight union territories have editable reading defaults. West B
 
 Apply the migrations in order and run a worker with the selected AI provider for new live reports. Older reports have no generated translations until reprocessed. The synthetic demo includes handwritten examples in **Water rising near school** and **Blocked road**. Newly entered demo text stays local and makes no model calls.
 
+WhatsApp export import and grouping by confirmed locality and need are proposed only; they are not implemented. The existing bulk-message entry does not connect to a personal WhatsApp inbox or parse a chat export. See the [proposed design](docs/superpowers/specs/2026-12-11-whatsapp-intake-design.md).
+
 ## Testing
 
 ```sh
@@ -94,24 +118,26 @@ npm run build
 npm run test:e2e # Chrome locally; CI installs Chromium
 ```
 
-Tests exercise malformed provider responses, source grounding, prompt injection, unknowns, multilingual fixtures, private media, real synthetic FFmpeg processing, Postgres policies/lifecycle, stale workers and UI controls. Local S3 fixture and filesystem-link tests require normal loopback/filesystem permissions. PGlite tests verify SQL but do not certify hosted Supabase Auth, email, TUS or Realtime. The Trust panel shows **Not evaluated yet** until a labelled model evaluation has actually run. After configuring the key, `npm run evaluate` runs the selected provider against 20 synthetic cases in `eval/labelled-v3.json` and writes `eval/results.json`; redeploy to include the result. This explicit evaluation command is outside the database worker call budget. Development safeguard tests are not model accuracy metrics.
+Tests exercise malformed provider responses, source grounding, prompt injection, unknowns, multilingual fixtures, private media, real synthetic FFmpeg processing, Postgres policies/lifecycle, stale workers and UI controls. Local S3 fixture and filesystem-link tests require normal loopback/filesystem permissions. PGlite tests verify SQL but do not certify hosted Supabase Auth, email, TUS or Realtime. The Trust panel shows **Not evaluated yet** until a labelled model evaluation has actually run. `npm run evaluate` defaults to offline dataset inspection and makes no model calls or accuracy claim. Explicit `npm run evaluate -- --live` requires the selected provider key, shared reservation database and enough remaining reservations for all 20 development cases; every attempted call consumes the same approved `AI_MAX_CALLS` budget and RPM gate. A completed live run writes `eval/results.json`; redeploy to include that result. With the last observed 20/25 reservations, this 20-case live evaluation must refuse to start. Development safeguard tests are not model accuracy metrics.
+
+The [verification record](docs/VERIFICATION.md) is the source for dated test counts, production-build results and hosted checks. A passing checkpoint does not certify later code changes. Storage fixtures require normal local junction/loopback permissions; their initial restricted failures passed unchanged with those permissions. Regressions cover duplicate comparison, stale hosted responses and safe provider-failure logging. The separately completed hosted synthetic rehearsal is described above; live email confirmation and recovery also passed. See the [hackathon release checklist](docs/HACKATHON-READINESS.md).
 
 ## Deployment
 
-1. Publish the source to a GitHub repository after reviewing ignored files and running the checks above. Do not add `.env*`, `.data/`, media, database files or keys. This workspace does not automatically make a public repository.
-2. Import the repository into Vercel with the Next.js preset. `vercel.json` supplies the build/install commands. Set the public Supabase variables and `APP_ORIGIN`/site URL. Do not add the service-role key to a public variable. Deploy, then update Supabase redirect allowlists to the exact URL.
-3. Deploy the worker on a long-running Node/container host: `docker build -f Dockerfile.worker -t sahay-worker .`, then run it with private environment variables. It must have FFmpeg's installed platform binary, writable temporary space and outbound access to Supabase and the selected model provider. A Vercel request handler is not the media worker.
-4. Configure project/host quotas and an API spending cap appropriate to the available credits. The call-count limit does not enforce a monetary cap. Start with one worker and concurrency 2. No paid resources have been provisioned by this project.
-5. Run the real-project smoke checks above before sharing a live operational URL. A public demo should display synthetic data and the prototype disclaimer.
+The current deployment runs the website on Vercel and a separate Singapore worker on Railway. Follow the [deployment guide](docs/DEPLOYMENT.md) and [Vercel release record](docs/VERCEL-RELEASE-2026-12-12.md) for the observed status, runtime settings and private variables. The approved deployment uses one worker with concurrency 1 and a cumulative `AI_MAX_CALLS=25` ceiling. The recorded 12 December 2026 ordinary-user check found **20 reservations, leaving 5**; short text reports normally need two calls and media/races/retries can require more. This is a call limit, not a currency cap. No paid upgrade was performed.
+
+1. Before publication, review ignored files and run the checks above. Keep `.env*` except the blank `.env.example`, `.data/`, private media, runtime databases and keys out of the repository. The source repository is private; deploying the website does not make its source public.
+2. Keep web and worker on the same intended source revision. The worker needs FFmpeg's platform binary, writable temporary space and outbound access to Supabase and the selected model provider. A Vercel request handler is not the media worker. The supplied Vercel configuration serves the website; `Dockerfile.worker` serves the separate Railway worker.
+3. Live confirmation and password-recovery delivery passed. Retain email confirmation, SMTP IP blocking and the approved call budget when inviting users. The hosted small-image/report rehearsal passed; large uploads, voice/video transcription, push delivery and workload limits need their own checks. A public demo should display synthetic data and the prototype disclaimer.
 
 The operator can create a resource ledger at `/resources` and monitor actual jobs at `/system`. For a disposable local multi-connection PostgreSQL test, run `npm run test:concurrency` as described in the technical report. This exercises locks independently of PGlite.
 
 ## Remaining work
 
-Cloud-dependent checks: Supabase project creation/secrets, real sign-in/recovery/email, Storage/TUS and Realtime, authenticated Meta/ASR entitlement, hosted worker operation, public GitHub publication and live deployment. The user chose to configure Supabase and the API key later; these have not been represented as verified. Publishing also needs the intended GitHub browser account and 2FA; no repository was created under the different account encountered during the publishing check.
+The website, configured Supabase project and Singapore worker are deployed; see the [latest release record](docs/VERCEL-RELEASE-2026-12-12.md). The hosted authenticated report/small-image/AI/review/receipt/location flow passed within the documented limits. Remaining checks include physical-phone GPS and offline behavior, full backup/restore, realistic hosted load, larger media workloads, other provider paths, and a measured model benchmark. A submission recording is also pending. The source repository has private visibility; changing its visibility requires a separate decision.
 
 Unfinished optional enhancements: full Hindi/Bengali interface translation, timed Simulate Night replay, and an independently validated evaluation dataset. Multilingual source processing and synthetic benchmark fixtures are implemented. Orphan-object reconciliation after ambiguous database/storage outages also remains: the worker preserves possibly referenced playback in that exceptional case.
 
 ## Tools used
 
-Next.js, React, TypeScript, Tailwind CSS, shadcn-style Radix primitives, Supabase JS/SSR, Zod, Lucide, Leaflet/OpenStreetMap, tus-js-client, FFmpeg/FFprobe, Sharp, Vitest/Testing Library, PGlite and Playwright. Source changes were developed with Codex and parallel implementation/review agents. The map uses OpenStreetMap attribution; no paid map provider is required.
+Next.js, React, TypeScript, Tailwind CSS, shadcn-style Radix primitives, Supabase JS/SSR, Zod, Lucide, Leaflet/OpenStreetMap, tus-js-client, FFmpeg/FFprobe, Sharp, Vitest/Testing Library, PGlite and Playwright. The map uses OpenStreetMap attribution; no paid map provider is required.

@@ -13,6 +13,8 @@ import {MapPage} from './map-page';
 import {TrustPage} from './trust-page';
 import {ProfilePage} from './profile-page';
 import {SystemStatus} from './system-status';
+import {RescueTasks} from './rescue-tracking';
+import {seedDemoRescueTracking} from './rescue-tracking-data';
 
 export function DemoWorkspace({profile, incidents}: {profile: Profile; incidents: Incident[]}) {
   return <WorkspaceProvider profile={profile} demo initialIncidents={incidents}><DemoViews/></WorkspaceProvider>;
@@ -32,6 +34,8 @@ function DemoViews() {
     setView(next);
     window.scrollTo(0, 0);
   }
+
+  if (params.get('view') === 'rescue' || params.get('view') === 'tracking') return <DemoRescueTracking/>;
 
   if (params.get('view') === 'citizen') {
     const mode = params.get('mode');
@@ -59,4 +63,21 @@ function DemoViews() {
       {view === 'trust' && <TrustPage/>}
       {view === 'profile' && <ProfilePage/>}
     </WorkspaceShell>;
+}
+
+function DemoRescueTracking() {
+  useState(()=>seedDemoRescueTracking('demo-rescue-training',{
+    responderId:'demo-responder',teamName:'Training River Team',title:'Synthetic rescue at the school',
+    destination:{label:'Training school, Kolkata',latitude:22.594,longitude:88.365},
+  }));
+  return <CitizenShell>
+    <section className="citizen-intro"><h1>Live rescue tracking demo</h1>
+      <p>Tracking buttons use fictional positions. Try both sides below.</p>
+    </section>
+    <section aria-label="Victim demo">
+      <CitizenDashboard receipts={[{id:'demo-rescue-training',submitted_at:'2026-12-11T08:00:00Z',
+        message:'Synthetic rescue at the school',place:'Training school, Kolkata',attachment_count:0,review_status:'reviewed'}]}/>
+    </section>
+    <section aria-label="Responder demo"><RescueTasks ownerId="demo-responder" demo/></section>
+  </CitizenShell>;
 }

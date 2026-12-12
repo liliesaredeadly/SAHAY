@@ -1,5 +1,7 @@
 import {z} from 'zod';
 import {isOutputLanguage, isRegion} from './regions';
+import {MAX_BULK_REPORTS, MAX_REPORT_CHARACTERS} from './limits';
+import {isDatabaseText} from '../../lib/security/database-text';
 
 const languageFields = {
   region: z.string().refine(isRegion).nullish(),
@@ -7,8 +9,8 @@ const languageFields = {
 };
 
 export const reportInput = z.object({
-  text: z.string().max(12_000).default(''),
-  reportedLocation: z.string().trim().max(300).nullable().optional(),
+  text: z.string().max(MAX_REPORT_CHARACTERS).refine(isDatabaseText,'Remove invalid text characters before sending.').default(''),
+  reportedLocation: z.string().max(300).refine(isDatabaseText,'Remove invalid place characters before sending.').nullable().optional(),
   channel: z.enum(['web', 'bulk', 'simulation']).default('web'),
   idempotencyKey: z.uuid().optional(),
   ...languageFields,
@@ -16,5 +18,5 @@ export const reportInput = z.object({
 
 export const bulkReportInput = z.object({
   ...languageFields,
-  messages: z.array(z.unknown()).min(1).max(100),
+  messages: z.array(z.unknown()).min(1).max(MAX_BULK_REPORTS),
 }).strict();

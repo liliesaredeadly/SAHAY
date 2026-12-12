@@ -8,9 +8,10 @@ export function GET(request: Request) {
     const {db, profile} = await authenticated();
     operator(profile);
     const params = new URL(request.url).searchParams;
+    if(params.has('id')){const id=z.uuid().parse(params.get('id'));const {data,error}=await db.from('response_resources').select('id,kind,name,need_domain,base,unit,capacity,reserved,available,version,checked_at').eq('id',id).single();checkOperation(error);return result({resource:data});}
     if (params.has('incident')) {
       const id = z.uuid().parse(params.get('incident'));
-      const {data, error} = await db.rpc('incident_resource_plan', {p_incident_id:id});
+      const {data, error} = await db.rpc('incident_resource_page', {p_incident_id:id,p_page:z.coerce.number().int().min(0).max(100000).parse(params.get('page')??0)});
       checkOperation(error);
       return result(data);
     }

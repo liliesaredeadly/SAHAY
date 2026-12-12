@@ -1,5 +1,6 @@
 import {authenticated, checkOrigin, dbError, HttpError, jsonBody, operator, result, route} from '../../../lib/security/http';
 import {processingOverview, retryCommand} from '../../../domains/operations/status';
+import {requestMetrics} from '../../../lib/operations/metrics';
 
 export function GET() {
   return route(async () => {
@@ -9,7 +10,7 @@ export function GET() {
     dbError(error);
     const parsed = processingOverview.safeParse(data);
     if (!parsed.success) throw new HttpError(503,'The processing monitor returned incomplete data.');
-    return result(parsed.data);
+    return result({...parsed.data,web:requestMetrics.snapshot()});
   });
 }
 

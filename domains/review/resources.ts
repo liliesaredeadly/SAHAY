@@ -27,6 +27,7 @@ export interface ResponseResource {
   checked_at: string;
 }
 export interface ResourcePlan {
+  hasMore?:boolean;
   resources: ResponseResource[];
   reservations: {id: string; resource_id: string; need_id: string; name: string; unit: string; quantity: number; approved_at: string}[];
 }

@@ -1,0 +1,9 @@
+.choices { display: grid; gap: 8px; min-width: 0; margin: 0 0 20px; padding: 0; border: 0; }
+.choices legend { margin-bottom: 8px; color: var(--ink); font-size: .85rem; font-weight: 600; }
+.choice { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid #42536a; border-radius: 9px; cursor: pointer; }
+.choice:has(input:checked) { background: #152c48; border-color: #8db9f4; }
+.choice:focus-within { outline: 2px solid #aacfff; outline-offset: 2px; }
+.choice input { flex: 0 0 auto; width: 17px; height: 17px; accent-color: #8db9f4; }
+.choice strong, .choice small { display: block; }
+.choice strong { color: var(--ink); font-size: .9rem; }
+.choice small, .choices p { margin: 2px 0 0; color: #b6c8de; font-size: .78rem; line-height: 1.5; }

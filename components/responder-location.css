@@ -1,0 +1,43 @@
+.responder-location .location-toggle,
+.responder-location .location-actions button {
+  min-height: 2.5rem;
+}
+.responder-location .responder-demo {
+  font-weight: 600;
+}
+.responder-location .responder-fields {
+  display: grid;
+  min-width: 0;
+  gap: .65rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.responder-fields label:not(.responder-confirm), .responder-coordinates {
+  display: grid;
+  min-width: 0;
+  gap: .35rem;
+}
+.responder-coordinates {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .6rem;
+}
+.responder-fields .ui-input, .responder-fields .select-input {
+  width: 100%;
+  min-width: 0;
+}
+.responder-fields button {
+  justify-self: start;
+}
+.responder-confirm {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+.responder-location .responder-team {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .2rem .65rem;
+  overflow-wrap: anywhere;
+}

@@ -1,4 +1,4 @@
-import type {NeedDomain,NeedStatus,Severity,Urgency} from '../types/domain';
+import type {Incident,NeedDomain,NeedStatus,Severity,Urgency} from '../types/domain';
 export const humanise=(value:string)=>value.replaceAll('_',' ').replace(/\b\w/g,letter=>letter.toUpperCase());
 export const unknown=(value:string|number|null|undefined)=>value===null||value===undefined||value===''?'Unknown':String(value);
 export const urgencyNames:Record<Urgency,string>={U0:'Immediate danger',U1:'Critical',U2:'Urgent',U3:'Moderate',U4:'Low'};
@@ -9,4 +9,10 @@ export const statusNames:Record<NeedStatus,string>={OPEN:'Open',ACKNOWLEDGED:'Ac
 export const urgencyText=(value:Urgency|null)=>value?`${value} · ${urgencyNames[value]}`:'Unassessed';
 export const severityText=(value:Severity|null)=>value?`${value} · ${severityNames[value]}`:'Unassessed';
 export const priorityClass=(value:Urgency|Severity|null)=>value===null?'unassessed':Number(value.slice(1))<=1?'critical':value.endsWith('2')?'urgent':value.endsWith('3')?'moderate':'low';
+const queuePriorityNames=['Critical · Immediate danger','Critical','High','Medium','Low','Unassessed'];
+export const queuePriorityLabel=(rank:number)=>queuePriorityNames[rank]??'Unassessed';
+export function incidentLocationLabel(incident:Incident) {
+  const location = incident.locationVerified ? incident.reportedLocation : incident.reports[0]?.reportedLocation;
+  return location || 'Location unknown';
+}
 export const initials=(name:string)=>name.split(/\s+/).slice(0,2).map(part=>part[0]??'').join('').toUpperCase()||'OP';

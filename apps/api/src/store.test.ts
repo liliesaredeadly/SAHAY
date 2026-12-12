@@ -94,12 +94,12 @@ describe('durable report boundary', () => {
     const job=await store.claimJob(1000,100);
     expect(job?.reportId).toBe(report.id);
     expect(await store.claimJob(1050,100)).toBeNull();
-    expect((await store.claimJob(1200,100))?.reportId).toBe(report.id);
+    expect((await store.claimJob(Date.now(),120000))?.reportId).toBe(report.id);
   });
   it.each(['analysis','failure','processing','media','duplicates'] as const)('ignores stale worker %s updates after another claim',async operation=>{
     const report=await store.createReport('session-one',{message:'Ward 4 school: help'});
     const stale=(await store.claimJob(1000,100))!;
-    const current=(await store.claimJob(1200,100))!;
+    const current=(await store.claimJob(Date.now(),120000))!;
     expect(await store.applyPipeline('session-one',report.id,pipelineResult(),current)).toBe(true);
     const before=(await store.getReport('session-one',report.id))!;
     const auditBefore=await store.audit('session-one',report.id);
@@ -117,7 +117,7 @@ describe('durable report boundary', () => {
   it.each(['complete','retry','dead'] as const)('ignores stale worker %s job transitions',async operation=>{
     const report=await store.createReport('session-one',{message:'Help'});
     const stale=(await store.claimJob(1000,100))!;
-    const current=(await store.claimJob(1200,100))!;
+    const current=(await store.claimJob(Date.now(),120000))!;
     if(operation==='complete')await store.completeJob(stale.id,stale.attempts);
     else if(operation==='retry')await store.retryJob(stale.id,0,'Old claim retry',stale.attempts);
     else await store.deadJob(stale.id,'Old claim failure',stale.attempts);
@@ -127,7 +127,7 @@ describe('durable report boundary', () => {
   it('recognizes only the current claim for its own report and session',async()=>{
     await store.createReport('session-one',{message:'Help'});
     const stale=(await store.claimJob(1000,100))!;
-    const current=(await store.claimJob(1200,100))!;
+    const current=(await store.claimJob(Date.now(),120000))!;
     expect(await store.isJobCurrent(stale)).toBe(false);
     expect(await store.isJobCurrent({...current,sessionId:'session-two'})).toBe(false);
     expect(await store.isJobCurrent(current)).toBe(true);
@@ -148,10 +148,10 @@ describe('durable report boundary', () => {
   });
   it('keeps claim generations monotonic while manual retry resets the retry allowance',async()=>{
     const report=await store.createReport('session-one',{message:'Help'});
-    const first=(await store.claimJob(1000,100))!;
+    const first=(await store.claimJob(Date.now(),120000))!;
     expect(first.retryCount).toBe(1);
     await store.retryJob(first.id,0,'Retryable failure',first.attempts);
-    const second=(await store.claimJob(Date.now(),100))!;
+    const second=(await store.claimJob(Date.now(),120000))!;
     expect(second.retryCount).toBe(2);
     await store.failReport('session-one',report.id,'Manual retry needed',second);
     await store.deadJob(second.id,'Manual retry needed',second.attempts);

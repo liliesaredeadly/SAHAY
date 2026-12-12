@@ -1,14 +1,15 @@
 'use client';
 
 import {useEffect, useState} from 'react';
+import {QueueControls} from './queue-controls';
 import Link from 'next/link';
 import {ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays, Focus, Inbox, ListOrdered, LoaderCircle, Plus, Search, Video} from 'lucide-react';
 import {canReview, NEED_DOMAINS, type Incident, type NeedDomain} from '../types/domain';
 import {formatDate} from '../lib/dates';
-import {queueRank} from '../hooks/incident-feed';
+import {queueRank, sortIncidents} from '../hooks/incident-feed';
 import {errorMessage} from '../hooks/api';
 import {useWorkspace} from './workspace-provider';
-import {needNames} from './domain-format';
+import {incidentLocationLabel, needNames, queuePriorityLabel} from './domain-format';
 import {Button} from './ui/button';
 import {IncidentCard} from './incident-card';
 import {IncidentDetail} from './incident-detail';
@@ -27,6 +28,11 @@ const lanes = [
   {value: 'rescue_evacuation', label: 'Rescue'},
 ] as const;
 type Filter = typeof lanes[number]['value'];
+const queueReviewLabels:Record<Incident['verificationStatus'],string> = {
+  needs_verification: 'To verify',
+  confirmed: 'Confirmed',
+  rejected: 'Rejected',
+};
 
 function inLane(incident: Incident, filter: Filter) {
   switch (filter) {
@@ -47,7 +53,7 @@ function matchesQuery(incident: Incident, query: string) {
 
 export function Dashboard({onIntake}: {onIntake?: (mode: 'text' | 'media') => void}) {
   const workspace = useWorkspace();
-  const {incidents, profile, loading, error, demo, busy, watchIncident, pending} = workspace;
+  const {incidents, profile, loading:feedLoading, error, demo, busy, watchIncident, pending} = workspace;
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [domain, setDomain] = useState<NeedDomain | ''>('');
@@ -55,13 +61,17 @@ export function Dashboard({onIntake}: {onIntake?: (mode: 'text' | 'media') => vo
   const [overlay, setOverlay] = useState<'focus' | 'review' | null>(null);
   const [duplicate, setDuplicate] = useState<{sourceId: string; candidateId: string} | null>(null);
   const [paging, setPaging] = useState(false);
+  const [queryPending,setQueryPending]=useState(!demo);
+  const loading=feedLoading||queryPending;
   const loadedIds = new Set(incidents.map(item => item.id));
-  const active = incidents.filter(item => item.status === 'active' &&
+  const queryIds=workspace.queryIds?new Set(workspace.queryIds):null;
+  const active = incidents.filter(item => item.status === 'active' && (demo||!queryIds||queryIds.has(item.id)) &&
     (!item.canonicalIncidentId || !loadedIds.has(item.canonicalIncidentId)));
   const searchTerm = query.trim().toLowerCase();
-  const visible = active.filter(incident => inLane(incident, filter) &&
+  const visible = demo?active.filter(incident => inLane(incident, filter) &&
     (!domain || incident.needs.some(need => need.domain === domain && need.status !== 'RESOLVED')) &&
-    matchesQuery(incident, searchTerm));
+    matchesQuery(incident, searchTerm)):active;
+  const priorityQueue = sortIncidents(visible).slice(0, 4);
   // Keep a review anchored to its source as other operators update the queue.
   const selected = incidents.find(item => item.id === selectedId) ?? (overlay ? undefined : visible[0]);
   const position = visible.findIndex(item => item.id === selected?.id);
@@ -75,11 +85,20 @@ export function Dashboard({onIntake}: {onIntake?: (mode: 'text' | 'media') => vo
     return () => watchIncident(null);
   }, [reviewId, watchIncident]);
 
+  const laneNeed=filter === 'food_water' || filter === 'rescue_evacuation' ? filter : undefined;
+  const serverNeed = domain || laneNeed;
+  const serverFilter = filter === 'food_water' || filter === 'rescue_evacuation' ? 'all' : filter;
+  useEffect(() => {
+    if (demo || !workspace.loadQuery) {setQueryPending(false);return;}
+    let live=true;setQueryPending(true);
+    const timer = setTimeout(() => {void workspace.loadQuery({status:'active',filter:serverFilter,q:query.trim()||undefined,need:serverNeed,laneNeed:domain?laneNeed:undefined}).catch(cause=>workspace.notify(errorMessage(cause))).finally(()=>{if(live)setQueryPending(false);});},250);
+    return ()=>{live=false;clearTimeout(timer);};
+  },[demo,workspace.loadQuery,serverFilter,serverNeed,laneNeed,query]);
+
   function chooseFilter(next: Filter) {
     setSelectedId(null);
     setFilter(next);
-    const serverFilter = next === 'food_water' || next === 'rescue_evacuation' ? 'all' : next;
-    void workspace.loadFilter(serverFilter).catch(cause => workspace.notify(errorMessage(cause)));
+
   }
 
   function resetFilters() {
@@ -91,6 +110,7 @@ export function Dashboard({onIntake}: {onIntake?: (mode: 'text' | 'media') => vo
   function openReview(incident: Incident) {
     setSelectedId(incident.id);
     setOverlay('review');
+    void workspace.loadIncident(incident.id).catch(cause=>workspace.notify(errorMessage(cause)));
   }
 
   async function compareDuplicate(source: Incident, id: string) {
@@ -113,10 +133,13 @@ export function Dashboard({onIntake}: {onIntake?: (mode: 'text' | 'media') => vo
     }
   }
 
-  const detail = selected && <IncidentDetail key={selected.id} incident={selected} profile={profile} busy={busy} demo={demo}
-    onAction={(action, changes, notes) => workspace.act(selected.id, action, changes, notes)}
-    onNeed={workspace.updateNeed} onAudit={() => workspace.getAudit(selected.id)}
-    onDuplicate={id => void compareDuplicate(selected, id)}/>;
+  const detailIncident = selected && demo && !selected.canonicalIncidentId ? {
+    ...selected, reports: [...selected.reports, ...incidents.filter(item => item.canonicalIncidentId === selected.id).flatMap(item => item.reports)],
+  } : selected;
+  const detail = detailIncident && <IncidentDetail privateSources key={detailIncident.id} incident={detailIncident} profile={profile} busy={busy} demo={demo}
+    onAction={(action, changes, notes) => workspace.act(detailIncident.id, action, changes, notes)}
+    onNeed={workspace.updateNeed} onAudit={() => workspace.getAudit(detailIncident.id)} onAuditPage={cursor=>workspace.getAuditPage(detailIncident.id,cursor)}
+    onDuplicate={id => void compareDuplicate(detailIncident, id)}/>;
 
   return <div className={styles.dashboard}>
     <header className={styles.masthead}>
@@ -149,6 +172,8 @@ export function Dashboard({onIntake}: {onIntake?: (mode: 'text' | 'media') => vo
         <option value="">Every need</option>{NEED_DOMAINS.map(value => <option key={value} value={value}>{needNames[value]}</option>)}
       </select>
     </div>
+    <QueueControls query={{status:'active',filter:serverFilter,q:query.trim()||undefined,need:serverNeed,laneNeed:domain?laneNeed:undefined}}/>
+    <p className="detail-note" role="status">{demo?'Synthetic browser session':`Updates: ${workspace.connection??'connecting'} · ${workspace.lastSyncedAt?'Last checked '+new Date(workspace.lastSyncedAt).toLocaleTimeString():'Checking freshness…'}`} · {error?'Completeness unavailable until a refresh succeeds.':loading?'Checking query completeness…':workspace.nextCursor?'More matching incidents available.':'All matching incidents loaded.'}</p>
     <div className={styles.grid}>
       <section className={styles.stream} aria-label="Incident feed">
         <div className={styles.resultLine}><span role="status">{loading ? 'Loading reports…' : visible.length + (visible.length === 1 ? ' incident in view' : ' incidents in view')}</span>
@@ -166,13 +191,23 @@ export function Dashboard({onIntake}: {onIntake?: (mode: 'text' | 'media') => vo
         {workspace.nextCursor && <Button variant="outline" disabled={paging} onClick={() => void loadMore()}>{paging ? 'Loading…' : 'Load more incidents'}</Button>}
       </section>
       <aside className={styles.sidebar} aria-label="Queue tools">
-        <section className={styles.queue}>
-          <header><ListOrdered aria-hidden="true"/><h2>Priority queue</h2></header>
-          <ol>{visible.slice(0, 4).map((item, index) => <li key={item.id}><button type="button" onClick={() => openReview(item)}>
-            <span className={styles.ordinal}>{String(index + 1).padStart(2, '0')}</span>
-            <span className={styles.queueEntry}><strong>{item.title}</strong><small>{item.reports[0]?.reportedLocation || 'Location unknown'}</small></span>
-            <ArrowUpRight aria-hidden="true"/>
-          </button></li>)}</ol>
+        <section className={styles.queue} aria-labelledby="priority-queue-heading">
+          <header><ListOrdered aria-hidden="true"/><h2 id="priority-queue-heading">Priority queue</h2></header>
+          <ol>{priorityQueue.map((item, index) => {
+            const rank = queueRank(item);
+            return <li key={item.id}><button type="button" onClick={() => openReview(item)}>
+              <span className={styles.ordinal}>{String(index + 1).padStart(2, '0')}</span>
+              <span className={styles.queueEntry}>
+                <strong>{item.title}</strong>
+                <small>{incidentLocationLabel(item)}</small>
+                <span className={styles.queueStatus}>
+                  <span className={styles.queuePriority} data-rank={rank}>{queuePriorityLabel(rank)}</span>
+                  <span>{queueReviewLabels[item.verificationStatus]}</span>
+                </span>
+              </span>
+              <ArrowUpRight aria-hidden="true"/>
+            </button></li>;
+          })}</ol>
           {!visible.length && <p>{loading ? 'Loading…' : 'No matching reports'}</p>}
 
         </section>
@@ -194,7 +229,7 @@ export function Dashboard({onIntake}: {onIntake?: (mode: 'text' | 'media') => vo
       </div> : <p className="modal-content">This report is no longer available.</p>}
     </Modal>}
     {overlay === 'review' && <Modal title="Review incident" onClose={() => setOverlay(null)}>{detail ?? <p className="modal-content">This report is no longer available.</p>}</Modal>}
-    {duplicateSource && duplicateCandidate && <DuplicateReview
+    {duplicateSource && !duplicateSource.canonicalIncidentId && duplicateCandidate && <DuplicateReview
       key={[duplicateSource.id, duplicateSource.version, duplicateCandidate.id, duplicateCandidate.version].join('/')}
       source={duplicateSource} candidate={duplicateCandidate} onClose={() => setDuplicate(null)}/>}
   </div>;

@@ -1,0 +1,18 @@
+.report-location {margin-block: .75rem; font-size: .875rem;}
+.report-location .location-toggle, .location-controls button {
+  display: inline-flex; align-items: center; justify-content: center; gap: .45rem;
+  background: transparent; color: inherit; border: 1px solid currentColor;
+  border-radius: .5rem; padding: .45rem .75rem; font: inherit; cursor: pointer;
+}
+.location-controls {
+  display: grid; gap: .55rem; padding: .75rem 0 .2rem;
+  font-size: .875rem; line-height: 1.5; font-variant-numeric: tabular-nums;
+}
+.report-location .location-controls p {margin: 0;}
+.location-controls small, .location-status strong, .location-status small {display: block;}
+.location-controls a {color: inherit; text-decoration: underline; text-underline-offset: 3px;}
+.location-controls .location-action {justify-self: start;}
+.location-controls .location-actions {display: flex; flex-wrap: wrap; gap: .5rem;}
+.location-controls button:disabled {cursor: default; opacity: .55;}
+.location-connection {font-size: .8rem; font-weight: 600;}
+.location-review .location-controls {font-size: .8rem;}

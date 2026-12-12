@@ -19,6 +19,8 @@ import { MAX_VIDEO_BYTES, MAX_VIDEO_SECONDS } from './media';
 import { loadConfig, type Config } from './config';
 import { AppError } from './errors';
 import { startWorker } from '../../worker/src/worker';
+import {EventStreams} from './event-streams';
+import {legacyPublicSummary} from '../../../domains/intelligence/legacy-public-summary';
 
 declare module 'fastify' { interface FastifyRequest {sessionId:string} }
 const intakeSchema=z.object({message:z.string().trim().min(1).max(2000),reportedLocation:z.string().trim().max(160).nullish(),idempotencyKey:z.string().max(128).optional()}).strict();
@@ -134,21 +136,28 @@ export async function buildApp(overrides:Partial<Config>={}):Promise<FastifyInst
     const reports=[];for(let i=0;i<messages.length;i++)reports.push(await store.createReport(request.sessionId,{message:messages[i],idempotencyKey:'simulation/v1/'+i}));return {reports};
   });
   app.get('/api/trust',async()=>{
-    try{return JSON.parse(await readFile(resolve('eval/results.json'),'utf8'));}
-    catch{return {dataset:'Sahay labelled synthetic reports',samples:28,checks:[],modelEvaluation:{status:'not_run',model:null,accuracy:null,hallucinationRate:null}};}
+    try{return legacyPublicSummary(await readFile(resolve('eval/results.json'),'utf8'));}
+    catch{return legacyPublicSummary();}
   });
-  const streams=new Set<ReturnType<typeof setInterval>>();
-  app.get('/api/events',async(request,reply)=>{
+  const streams=new EventStreams(async session=>{
+    if(!await store.sessionValid(session))throw Error('Session expired');
+    return store.revision(session);
+  });
+  app.get('/api/events',{config:{rateLimit:{max:30,timeWindow:'1 minute'}}},async(request,reply)=>{
+    // Admission happens before hijacking, so a full stream budget returns a normal429.
+    const permit=streams.acquire(request.sessionId,request.ip);
+    try {
     const headers:OutgoingHttpHeaders={};for(const [name,value] of Object.entries(reply.getHeaders()))if(value!==undefined)headers[name]=Array.isArray(value)?value.map(String):String(value);
     reply.hijack();reply.raw.writeHead(200,{...headers,'Content-Type':'text/event-stream','Cache-Control':'no-store','Connection':'keep-alive','X-Accel-Buffering':'no'});
-    let latest=-1,busy=false;const expires=Date.now()+86400000;
-    const send=async()=>{if(busy||reply.raw.destroyed)return;busy=true;try{if(Date.now()>expires||!await store.sessionValid(request.sessionId)){reply.raw.end();return;}const revision=await store.revision(request.sessionId);if(revision!==latest){latest=revision;reply.raw.write('id: '+revision+'\nevent: reports\ndata: '+JSON.stringify({revision})+'\n\n');}else reply.raw.write(': heartbeat\n\n');}catch{reply.raw.end();}finally{busy=false;}};
-    const timer=setInterval(send,2500);streams.add(timer);reply.raw.on('close',()=>{clearInterval(timer);streams.delete(timer);});await send();
+    reply.raw.on('close',permit.release);
+    permit.start({write:chunk=>!reply.raw.destroyed&&reply.raw.writableLength<64*1024&&reply.raw.write(chunk),close:()=>reply.raw.end()});
+    }catch(error){permit.release();throw error;}
   });
   let worker:Awaited<ReturnType<typeof startWorker>>|undefined;
   if(config.runWorker)worker=await startWorker({store,storage,config});
   const cleanup=setInterval(async()=>{try{for(const row of await store.expiredMedia()){if(row.raw_key)await storage.delete(row.raw_key).catch(()=>{});if(row.ready_key)await storage.delete(row.ready_key).catch(()=>{});}await store.cleanupExpired();}catch{/* Retry cleanup on the next interval. */}},60000);cleanup.unref();
-  app.addHook('onClose',async()=>{clearInterval(cleanup);streams.forEach(clearInterval);await worker?.close();await store.close();});
+  app.addHook('preClose',async()=>streams.close());
+  app.addHook('onClose',async()=>{clearInterval(cleanup);await worker?.close();await store.close();});
   const webRoot=resolve('apps/web/dist');
   try{await stat(join(webRoot,'index.html'));await app.register(staticFiles,{root:webRoot,prefix:'/',index:'index.html',wildcard:false});app.setNotFoundHandler((request,reply)=>request.url.startsWith('/api/')?reply.code(404).send({error:{code:'NOT_FOUND',message:'Route not found.'}}):reply.sendFile('index.html'));}catch{/* Vite serves the frontend during development. */}
   (app as any).sahay={store,storage,config};

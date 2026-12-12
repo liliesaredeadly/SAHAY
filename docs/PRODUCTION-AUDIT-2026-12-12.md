@@ -1,0 +1,79 @@
+# SAHAY initial production audit — 12 December 2026
+
+This report was written before application/test changes for the production-hardening request. It describes the existing dirty checkout, not a proposed rebuild. Preserve all prior changes. No Git commit or push is authorized.
+
+## Assessment
+
+**Not ready for unrestricted disaster operations.** No Critical security issue was established in the reviewed paths. Several High correctness and operational gaps remain. An online deployment and passing historical tests do not establish production readiness. Target a supervised pilot: five concurrent operators, a synthetic 100-report burst and a simulated 200 reports/hour. This is a verification target, not measured capacity or a live AI throughput promise.
+
+The current architecture is appropriate to retain: Next.js 16.5, Supabase Auth/Postgres RLS/private Storage/Realtime, durable leased jobs and a separate Node worker. The AI pipeline is one structured extraction request plus deterministic, explainable validation/policy stages; it is not independently collaborating autonomous emergency agents. The retained Fastify/Vite implementation is a tested reference, not the deployed website. Human review, immutable evidence, optimistic concurrency, separate needs and explicit expiring tracking consent already exist.
+
+## Review scope and evidence
+
+Three independent assignments covered AI/intake/media/queue/migrations, frontend/API/UI/docs/tests/prototypes, and source security. Root reviewed deployment/configuration, delivery/relay, notifications, weather/location integrations and operational boundaries. The AI assignment fully read 120 files; UI coverage accounts for 237 files with only two installed vendor guides partial. The counts overlap and are not an additive repository total. Vendor internals, generated bundles, binary directories/media and every line of dependency source were not exhaustively audited. First-party source and reference entry points were inventoried and traced to enforcement and consumers; tests were read separately from running them.
+
+Detailed audit evidence is retained locally in `.data/production-ai-data-audit.md`, `.data/production-ui-operations-audit.md` and their coverage JSON files. The independent Codex Security source scan is `62c345bc-9e05-42ef-81d3-236ac7889545`: two Medium findings, no target execution or external credential probing in that component. Its sealed report is under the local Codex security scan directory. The host warns directory contents changed during the audit; audit artifacts/test-generated files changed, while application and test source were not edited for this phase. Its report is tied to the original snapshot, not future fixes.
+
+Fresh audit verification: 389 passing tests out of 390 attempted across 31 distinct files. One existing storage-junction fixture failed at Windows sandbox junction creation with EPERM before the traversal assertion; that assertion is unverified, not a proven application failure. Provider transports were mocked. No fresh full build, complete browser run, live model benchmark or load test is claimed here. Earlier 621-unit/82-browser results belong to the preceding release.
+
+Read-only hosted observations: website and worker both online, one running replica each, no recent deployment failures or pending deployment work; Supabase ACTIVE_HEALTHY; all 27 public tables have RLS enabled; zero active/failed jobs; fresh worker pulse; AI reservations 18/25. These observations do not prove authorization correctness, mail delivery, object storage, Realtime delivery or backup recovery. The hosted migration history contains three records although the source contains older SQL applied through other workflows: do not blindly replay all migrations.
+
+## Prioritized findings
+
+| ID | Priority | Observed problem and consequence | Required correction / proof |
+| --- | --- | --- | --- |
+| SEC-01 | Medium | Cancelled raw uploads are excluded from the four-active-attachment cap but their objects remain; one citizen can accumulate shared storage. `register_media`, `cancel_media`, media cancellation route and worker cleanup confirm the path. | Transactional cumulative storage/registration limits; cancelled objects remain charged until trusted deletion succeeds; bounded retried cleanup. Preserve accepted evidence. |
+| SEC-02 | Medium | Retained Fastify `/api/events` admits unlimited anonymous streams, each with recurring database work. Current Next deployment does not expose this route. | Per-session/IP/process admission caps, bounded lifetime and shared polling; verify cleanup and quota release. |
+| DATA-01 | High | The supposed original is masked/trimmed in intake, IndexedDB, relay/admission and SQL. Exact original messages cannot be recovered. This was an intentional prototype privacy policy and conflicts with the new requirement. | Add private immutable verbatim evidence before transformation, atomic with receipt; masked ordinary views/model inputs retained; explicit audited owner/operator/admin access, no field-viewer access. Historical lost characters cannot be reconstructed. |
+| DATA-02 | Medium | Same actor/key with a changed message returns the old receipt without an explicit conflict. Existing tests intentionally allow this policy. | Exact same-source retry stays idempotent; changed-source reuse must not silently acknowledge unsaved text. Preserve durable draft and cross-transport/media-only compatibility. |
+| AI-01 | High | A drill keyword anywhere suppresses independent current danger: `Yesterday was a drill. People are drowning now.` Source-facts and grounding apply whole-report suppression. | Clause-aware scenario/negation handling; native/romanized Hindi/Bengali and mixed-language regressions; retain current-danger evidence and human review. |
+| AI-02 | High | Decoder accepts video up to30.25s/audio60.25s but SQL permits30s/60s; accepted boundary recordings can fail repeatedly on persistence. | One honest duration contract across client/processor/RPC/CHECK; real FFmpeg-to-SQL boundary tests; deterministic violations do not retry indefinitely. |
+| AI-03 | High | `scripts/evaluate.ts` calls configured provider directly over20 cases without shared call reservation or explicit live opt-in. | Offline default and explicit live mode; all paid attempts metered with existing atomic25-call ceiling/RPM; never represent fixtures as live accuracy. |
+| AI-04 | Medium | Model/ASR response bodies are fully parsed before local byte bounds. | Bounded streaming JSON and cancellation/timeout/overflow tests; no raw response logging. |
+| AI-05 | Medium | One report-wide location can absorb needs from separately located incidents. | Preserve all source spans, flag multiple-incident ambiguity, withhold misleading shared location/dedupe; no automatic split or population summation. |
+| AI-06 | Low | Duplicate candidates use an arbitrary latest100 corpus and wall-clock window; delayed/busy jobs can miss candidates. | Source-time-relative, stable bounded paging/filtering; retain location/category/time/fact gates and human approval. |
+| AI-07 | Medium | Legacy local job store accepts expired-but-unreplaced leases; modern SQL correctly fences expiry. | Fence every legacy heartbeat/write/call reservation on live lease; stop work after authority loss. |
+| UI-01 | High | First-page refresh cannot update older loaded incidents; page-two state can remain stale. | Targeted changed-ID/bounded loaded-page revalidation, reconnect resync and fresh review-open; retain session fencing and anchored review. |
+| UI-02 | High | Search/needs/location/history filters operate over loaded rows, not the complete accessible dataset. | Server-side validated query before keyset pagination, hydrate complete needs and test matches beyond100/200 rows. |
+| UI-03 | High | Verified map depends on whichever feed subset was loaded and cannot acquire all relevant markers. | Independent scoped query/paging, honest completeness, fit/recenter and blocked-tile recovery. |
+| UI-04 | High | Configurable waiting-time escalation indicators are absent; manual escalation exists. | Persist admin-controlled thresholds and audit changes; show overdue without modifying severity or dispatching automatically. |
+| UI-05 | Medium | Shared HTTP reads have no deadline and can wedge in-flight refresh gates. Realtime status is hidden and heavy first pages poll every12s. | Bounded requests/caller cancellation, visible stale/reconnect state, coalesced invalidations and measured fallback reads. |
+| UI-06 | Medium | Incident audit silently stops at100 entries and discards structured change details. | Accessible keyset history and safe allowlisted change fields; test101+ actions. |
+| UI-07 | Medium | Inventory version conflict refreshes the table but leaves the open draft version stale. | Preserve draft; load latest state; require deliberate review/rebase before retry; do not weaken concurrency. |
+| UI-08 | Medium | Authorized incident export is missing. | Bounded role-scoped CSV/query export with formula escaping, privacy exclusions and export audit. |
+| UI-09 | Medium | No application recovery boundaries; auth/profile outages can look like login/setup redirects. | Installed Next16.5-compatible recovery UI; distinguish outages; do not expose raw errors or replay mutations. |
+| OPS-01 | High | No verified offsite backup/restore or recovery objectives; no destination supplied. | Prepare encrypted local backup/restore tooling and synthetic recovery rehearsal. Do not call local preparation an offsite backup. Approve/configure a destination before operational release. |
+| OPS-02 | High | Shared budget has only7 calls left; free/trial capacity and multilingual semantic accuracy are unproven. | Show effective budget/manual-review state; synthetic burst/fault simulation with no provider calls; separately adjudicated model acceptance and capacity decision before real operations. Keep25 ceiling. |
+| OPS-03 | Medium | Actual health covers DB/worker/queue but not effective worker budget, oldest backlog, storage/realtime/provider observations or failure categories. | Authenticated bounded observability; report unchecked services as unknown, never infer healthy from configuration; privacy-safe counters/logs. |
+| OPS-04 | Medium | Abandoned uploads can remain waiting indefinitely. Cancellation exists but discovery/recovery after tab loss is insufficient. | Surface pending uploads and safe manual recovery; preserve source and accepted attachments. |
+| OPS-05 | Medium | Hosted migration history is incomplete relative to applied source; blind push would replay old DDL. | Read catalog definitions before each additive migration; record new versions/checksums; document history reconciliation without destructive reset. |
+| LOW-01 | Low | Expired private images lack retry UI; evaluation artifact absent from runtime packaging; reference entrypoints and operational docs need clarity. | Reuse playback recovery, package only validated public artifact when present, label reference commands and preserve existing features. |
+
+## Security/database counterevidence and open requirements
+
+Signup metadata cannot grant staff access: role is citizen and staff approval is administrator-guarded. Direct sensitive table writes are revoked and security-definer RPCs check identity/role/ownership with pinned search paths. Private victim/rescuer location access is assignment/session/version/consent/expiry gated. No supported cross-account read, SQL injection, SSRF or embedded private-key disclosure was found in investigated source paths. That is a bounded review conclusion, not a security guarantee. Independent-account/runtime tests must still run after changes.
+
+Supabase issues checks completed for security/performance/health. Remaining warnings include39 intentional authenticated security-definer RPCs requiring function-specific review and leaked-password protection disabled. Do not globally revoke required RPC access or treat linter totals as39 proven exploits. The leaked-password option was previously unavailable on the approved free tier; no paid upgrade is authorized. Existing20 FK indexes and optimized policy definitions must remain intact. Incident resolution retains evidence; do not add permanent operational deletion.
+
+Backups must cover database roles/schema/data/auth and private object bytes: a database backup alone does not restore media objects. Free-tier recovery should use maintained offsite exports; provider documentation was checked on12 December2026: [Supabase backups](https://supabase.com/docs/guides/platform/backups), [CLI dump reference](https://supabase.com/docs/reference/cli/supabase-db-dump). Actual hosted backup inventory and a full production restore have not been verified.
+
+## Execution and acceptance gates
+
+1. Fix the two security findings; preserve existing data and accepted media.
+2. Add exact private source preservation and safe idempotency; no source reconstruction claims for old records.
+3. Fix AI scenario/media/evaluator/response/multi-incident/lease behavior using offline transports and strict schemas.
+4. Fix deployment/recovery, full-query queue/map/audit/export/escalation and honest health.
+5. Add meaningful regression tests, then run full unit/database checks, real local PostgreSQL concurrency, production build, desktop/mobile browsers and synthetic burst/fault recovery.
+6. Verify current hosted auth/session/direct routes/private tracking and negative permissions with exact temporary fixture cleanup, without spending AI calls unless essential and within25.
+7. Apply only reviewed additive migrations, deploy authorized free/trial services, verify catalog and post-deploy behavior. No GitHub action.
+8. Publish final evidence and remaining risks. Unverified offsite recovery, limited model capacity and independently unmeasured critical-miss accuracy prevent an unrestricted production-ready label.
+
+All16 requested phases map to these gates: repository audit(1), deployment(2), RLS/database(3), AI(4), multilingual(5), priority/escalation(6), duplicates(7), dashboard(8), human audit(9), recovery(10), observability(11), performance(12), backup(13), tests(14), synthetic simulation(15), final assessment(16). No emergency services receive test messages and no automatic emergency dispatch is introduced.
+
+## Integration-review addendum — recorded before retention migration
+
+**DATA-03 · High:** The original `auth.users → profiles → incidents/original_reports` cascade permits a privileged Auth-account deletion to remove incident evidence and its timeline. Deleting a staff actor can also null its decision identity. This is an accidental privileged-operation/data-retention risk, not an established unauthorized-access exploit. Resolution does not itself delete records; that existing protection remains.
+
+Add a non-destructive profile-deletion guard for report/incident authors and retained staff decision references. It must roll back the whole Auth deletion, preserve data and require a separate explicit retention review. Do not create QA metadata exemptions or expose a general privileged purge RPC. Preserve the established removal/redaction of a report-free citizen rescuer's assignment/coordinates. Live QA cleanup will explicitly remove only exact, provenance-checked synthetic fixtures after worker/storage completion and session revocation, before deleting the temporary accounts; real incident records are outside that cleanup scope.
+
+Independent review also found a later-linked-source search mismatch, portable-backup filename inconsistency, reference Trust-panel schema mismatch and missing active PostgreSQL query deadlines. These were reproduced or source-validated and added to the implementation/retest gates; passing the initial focused suite did not establish their absence.

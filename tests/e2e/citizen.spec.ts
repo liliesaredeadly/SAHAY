@@ -28,7 +28,7 @@ test('a citizen can submit a report and see the operator’s review outcome', as
   await expect(page.getByText('Training exercise completed.')).toHaveCount(0);
 });
 
-test('citizen media entry works on a compact screen and live routes require setup', async ({page}) => {
+test('citizen media entry works on a compact screen and live routes are private', async ({page}) => {
   await page.setViewportSize({width:320,height:720});
   await page.goto('/demo?view=citizen');
   await page.getByRole('link', {name:'Add media'}).click();
@@ -38,8 +38,10 @@ test('citizen media entry works on a compact screen and live routes require setu
   await page.getByRole('link', {name:'View my reports'}).click();
   await expect(page.getByRole('listitem')).toContainText('1 attachment');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
-  await page.goto('/citizen');
-  await expect(page).toHaveURL(/\/setup/);
-  await page.goto('/citizen/report');
-  await expect(page).toHaveURL(/\/setup/);
+  const {configured}=await (await page.request.get('/api/config')).json();
+  const destination=configured?'/login':'/setup';
+  for(const path of ['/citizen','/citizen/report']) {
+    await page.goto(path);
+    await expect(page).toHaveURL(destination);
+  }
 });

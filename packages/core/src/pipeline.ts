@@ -1,4 +1,5 @@
 import {maskPii} from './pii';
+import {VIDEO_DURATION_LIMIT} from './media-limits';
 export {maskPii} from './pii';
 import { EXTRACTOR_PROMPT, POLICY_VERSIONS, RESOURCE_CATALOG } from './prompts';
 import { EXTRACTION_JSON_SCHEMA, ExtractionValidationError, INJECTION_PATTERN, evidenceContexts, validateExtraction } from './schema';
@@ -57,7 +58,7 @@ function plan(extraction: Extraction, priority: Priority): Suggestion[] {
 export async function runPipeline(input: PipelineInput, provider: AIProvider): Promise<PipelineResult> {
   if (!provider.configured) throw new PipelineError('provider_unconfigured');
   if (input.video && !provider.supportsVideo) throw new PipelineError('unsupported_video');
-  if (typeof input.message !== 'string' || input.video && (!Number.isFinite(input.video.durationSeconds) || input.video.durationSeconds <= 0 || input.video.durationSeconds > 30)) throw new PipelineError('invalid_input');
+  if (typeof input.message !== 'string' || input.video && (!Number.isFinite(input.video.durationSeconds) || input.video.durationSeconds <= 0 || input.video.durationSeconds > VIDEO_DURATION_LIMIT)) throw new PipelineError('invalid_input');
   const source = maskPii(input.message);
   let response;
   try {

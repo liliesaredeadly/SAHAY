@@ -68,6 +68,22 @@ export function SystemStatus() {
             {' '}Last heartbeat {data.lastPulse ? formatTime(data.lastPulse) : 'unavailable'}.</p>
           <dl>{Object.entries(queueLabels).map(([key,label])=><div key={key}><dt>{label}</dt><dd>{data.queue[key as keyof typeof queueLabels]??0}</dd></div>)}</dl>
         </section>
+        <section><h2>Service observations and AI allowance</h2>
+          {!data.readiness?<p>Detailed readiness has not been observed by this deployment.</p>:<>
+            <p>{data.readiness.budget.limit===null?'AI allowance is unknown: no fresh configured worker has reported a valid limit.':
+              `${data.reservedCalls} of ${data.readiness.budget.limit} shared calls reserved; ${data.readiness.budget.remaining} remain.`}</p>
+            {data.readiness.budget.exhausted&&<p role="alert">AI allowance exhausted. Reports remain available for manual review; the limit has not been raised or reset.</p>}
+            {!data.readiness.budget.consistent&&<p>Worker allowance configuration needs review.</p>}
+            <p>Oldest queued report: {data.readiness.oldestPendingAt?formatTime(data.readiness.oldestPendingAt):'None'}. Oldest waiting attachment: {data.readiness.oldestWaitingUploadAt?formatTime(data.readiness.oldestWaitingUploadAt):'None'}.</p>
+            {data.readiness.storage&&<><h3>Attachment allocation</h3><p>{(data.readiness.storage.chargedBytes/1048576).toFixed(1)} of {(data.readiness.storage.globalLimitBytes/1048576).toFixed(0)} MiB reserved for raw evidence · {data.readiness.storage.cleanupPending} cancelled uploads awaiting confirmed cleanup.</p>
+              {data.readiness.storage.unconfirmedCancelled>0&&<p role="status">{data.readiness.storage.unconfirmedCancelled} cancelled uploads have unconfirmed storage state. Their capacity remains reserved. Ask the storage administrator to reconcile them; an empty deletion response does not prove an interrupted upload was removed.</p>}</>}
+            <p>These are recent request observations, not continuous availability probes or model-accuracy checks. Unchecked or older than five minutes is unknown. Weather notifications may be disabled.</p>
+            <ul>{data.readiness.services.map(service=><li key={service.service}><div>{service.service}: <strong>{service.status}</strong>
+              <small>{service.checkedAt?`Last observed ${formatTime(service.checkedAt)} · ${service.code}`:'No request observed'} · {service.successes} successful / {service.failures} failed sampled observations</small></div></li>)}</ul>
+          </>}
+          {data.web&&<><h3>Web request sample</h3><p>{data.web.requests} requests · {data.web.failures} failed · {data.web.serverFailures} server failures · {data.web.authenticationFailures} sign-in rejections.
+            {' '}Error rate {data.web.errorRate===null?'No sample':(data.web.errorRate*100).toFixed(1)+'%'}; p95 latency bucket {data.web.p95Millis===null?'No sample':data.web.p95Millis+' ms'}.</p><small>{data.web.scope} Since {formatTime(data.web.since)}. Counters reset when this web process restarts.</small></>}
+        </section>
         <section><h2>Last 24 hours</h2><dl>
           <div><dt>Completed runs</dt><dd>{data.completed}</dd></div><div><dt>Failed runs</dt><dd>{data.failed}</dd></div>
           <div><dt>Reclaimed leases</dt><dd>{data.reclaimed}</dd></div>

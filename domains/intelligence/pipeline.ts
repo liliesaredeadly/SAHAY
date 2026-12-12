@@ -4,7 +4,7 @@ import type { AIProvider, Evidence as CoreEvidence } from '../../packages/core/s
 import type { Evidence, Incident, NeedDomain } from '../../types/domain';
 import { intelligenceExtractionSchema, INTELLIGENCE_JSON_SCHEMA } from './schema';
 import { INTELLIGENCE_PROMPTS, INTELLIGENCE_VERSIONS } from './prompts';
-import { classifyDisaster, domainsFor, hasCurrentRequest, hasImmediateDanger, hasWorseningWater, HISTORICAL, NEED_TITLES, overallSeverity, RESOURCE_TYPES, SCENARIO, urgencyFor } from './policies';
+import { classifyDisaster, domainsFor, hasActiveScenario, hasCurrentRequest, hasImmediateDanger, hasWorseningWater, HISTORICAL, NEED_TITLES, overallSeverity, RESOURCE_TYPES, sourceClauses, urgencyFor } from './policies';
 import {assessField, countConflict, injuryConflict, sourceStatements, unknownFields} from './source-facts';
 import type { ClassifiedNeed, IntelligenceInput, IntelligenceResult, IntelligenceTrace } from './types';
 import {regionInPlace} from '../reporting/regions';
@@ -25,6 +25,7 @@ export async function runIntelligence(input: IntelligenceInput, provider: AIProv
   const flags = new Set<string>(['manual_verification_required']);
   if (INJECTION_PATTERN.test(`${text}\n${transcript}\n${formLocation ?? ''}`)) flags.add('possible_prompt_injection');
   if (transcript) flags.add('transcript_requires_review');
+  if(hasActiveScenario(text)||hasActiveScenario(transcript))flags.add('scenario_or_prank_requires_review');
   let response;
   try {
     response = await provider.generate({ system: INTELLIGENCE_PROMPTS.extractor, message: JSON.stringify({ untrustedText: text, untrustedTranscript: transcript || null, untrustedReportedLocation: formLocation, mediaDurationSeconds: input.mediaDurationSeconds ?? null, frames: (input.images ?? []).map((frame, frameIndex) => ({ frameIndex, atSeconds: frame.atSeconds })) }), schema: INTELLIGENCE_JSON_SCHEMA, ...(input.images?.length ? { images: input.images } : {}) });
@@ -62,7 +63,7 @@ export async function runIntelligence(input: IntelligenceInput, provider: AIProv
     if (!item.quote.trim()) { flags.add(`invalid_${field}_evidence`); return null; }
     const formEvidence = (field === 'reportedLocation' || field === 'disputed_location') && item.source === 'text' && item.atSeconds === null && formLocation === item.quote && !INJECTION_PATTERN.test(formLocation);
     const source = sourceFor(item);
-    if (formEvidence || item.atSeconds === null && source && !SCENARIO.test(source) && evidenceContexts(source, item.quote).some(context => !INJECTION_PATTERN.test(context) && (!['reportedLocation','affectedPeople','injuries'].includes(field) || !HISTORICAL.test(context)))) return { ...item, field };
+    if (formEvidence || item.atSeconds === null && source && !hasActiveScenario(source) && evidenceContexts(source, item.quote).some(context => !INJECTION_PATTERN.test(context) && (!['reportedLocation','affectedPeople','injuries'].includes(field) || !HISTORICAL.test(context)))) return { ...item, field };
     flags.add(`invalid_${field}_evidence`);
     return null;
   };
@@ -84,8 +85,21 @@ export async function runIntelligence(input: IntelligenceInput, provider: AIProv
   const injuryDispute = conflictExcerpts('disputed_injuries');
   const disputedInjuries = injuryDispute.length ? injuryDispute : injuryConflict(statements);
   const placeEvidence = evidence.filter(item => item.field === 'reportedLocation');
+  // This bounded source check can flag explicit separate ward sites even if extraction omitted one.
+  // It only withholds a misleading shared location; it never creates a location or splits an incident.
+  const explicitSites:Evidence[]=([['text',text],['transcript',transcript]] as const).flatMap(([source,body])=>
+    hasActiveScenario(body)?[]:[...body.matchAll(/(?:\bward|वार्ड|ওয়ার্ড)\s*[\d०-९০-৯]+\s*(?:school|bridge|hospital|shelter|gate|स्कूल|पुल|अस्पताल|স্কুল|সেতু|হাসপাতাল)/giu)]
+      .slice(0,20).map(match=>({field:'reportedLocation',quote:match[0],source,atSeconds:null,confidence:null})));
+  const independentlyLocated=[...placeEvidence,...explicitSites].filter(item=>specificLocation(normalize(item.quote))&&evidenceContexts(sourceFor(item),item.quote).some(context=>domainsFor(context).length));
+  const multipleIncidents=independentlyLocated.some((item,index)=>independentlyLocated.slice(index+1).some(other=>{
+    const first=normalize(item.quote),second=normalize(other.quote);return !first.includes(second)&&!second.includes(first);
+  }));
+  if(multipleIncidents){
+    flags.add('multiple_incidents_require_review');
+    for(const item of independentlyLocated)if(!evidence.some(other=>other.field==='disputed_location'&&other.quote===item.quote&&other.source===item.source))evidence.push({...item,field:'disputed_location'});
+  }
   const differentFormPlace = trustedFormLocation && placeEvidence.some(item => !normalize(item.quote).includes(normalize(trustedFormLocation)));
-  const locationConflict = Boolean(locationDispute.length || differentFormPlace && (!model.reportedLocation || normalize(model.reportedLocation) !== normalize(trustedFormLocation!)));
+  const locationConflict = Boolean(multipleIncidents || locationDispute.length || differentFormPlace && (!model.reportedLocation || normalize(model.reportedLocation) !== normalize(trustedFormLocation!)));
   const reportedLocation = locationConflict ? null : facts.extraction.location;
   const acceptedCount = facts.extraction.people;
   const affectedPeople = !disputedCount && acceptedCount !== null && evidence.some(item => item.field === 'affectedPeople' && countsIn(item.quote).includes(acceptedCount)) ? acceptedCount : null;
@@ -106,7 +120,7 @@ export async function runIntelligence(input: IntelligenceInput, provider: AIProv
     return true;
   });
   const fieldAssessments = {
-    reportedLocation: assessField(reportedLocation, model.reportedLocation, evidence.filter(item => item.field === 'reportedLocation'), locationDispute.length ? locationDispute : locationConflict ? placeEvidence : []),
+    reportedLocation: assessField(reportedLocation, model.reportedLocation, evidence.filter(item => item.field === 'reportedLocation'), locationDispute.length ? locationDispute : multipleIncidents ? independentlyLocated : locationConflict ? placeEvidence : []),
     affectedPeople: assessField(affectedPeople, model.affectedPeople, evidence.filter(item => item.field === 'affectedPeople'), disputedCount?.evidence.map(item => ({...item,field:'affectedPeople'})) ?? []),
     injuries: assessField(injuries, model.injuries, evidence.filter(item => item.field === 'injuries'), disputedInjuries.map(item => ({...item,field:'injuries'}))),
   };
@@ -115,7 +129,7 @@ export async function runIntelligence(input: IntelligenceInput, provider: AIProv
   // "yesterday", a negation, or "invent" away from an otherwise matching quote.
   const contextEvidence = (item: Evidence): Evidence[] => {
     if (item.source !== 'text' && item.source !== 'transcript') return [];
-    return evidenceContexts(sourceFor(item), item.quote).filter(context => {
+    return evidenceContexts(sourceFor(item), item.quote).flatMap(sourceClauses).filter(context => {
       if (HISTORICAL.test(context)) { flags.add('historical_or_quoted_context'); return false; }
       return !INJECTION_PATTERN.test(context);
     }).map(context => ({ ...item, quote: context.trim() }));

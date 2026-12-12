@@ -41,7 +41,7 @@ it('denies the citizen role access to operational routes before querying inciden
   expect(from).not.toHaveBeenCalled();
 });
 
-it('bulk intake masks sources, preserves item positions and reuses keys on replay', async () => {
+it('bulk intake preserves exact sources for restricted SQL admission, item positions and replay keys', async () => {
   const input = {messages: ['Need water 9876543210', ' ', 'Need water 9876543210'], region: 'MH'};
   rpc.mockResolvedValue({data: {accepted: [{index: 0}, {index: 2}], errors: []}, error: null});
   const response = await submitBulk(post('/api/reports/bulk', input));
@@ -49,11 +49,26 @@ it('bulk intake masks sources, preserves item positions and reuses keys on repla
   expect(await response.json()).toMatchObject({accepted: [{index: 0}, {index: 2}], errors: [{index: 1}]});
   const [rpcName, {p_reports: rows}] = rpc.mock.calls[0];
   expect(rpcName).toBe('submit_reports');
-  expect(rows[0]).toMatchObject({region: 'MH', text: 'Need water [PHONE]'});
+  expect(rows[0]).toMatchObject({region: 'MH', text: 'Need water 9876543210'});
   expect(rows[2]).toBeUndefined();
   expect(rows[1].idempotency_key).not.toBe(rows[0].idempotency_key);
   await submitBulk(post('/api/reports/bulk', input));
   expect(rpc.mock.calls[1]).toEqual(rpc.mock.calls[0]);
+});
+
+it('accepts 100 full-length multilingual reports through the bulk route', async () => {
+  const message = 'पानी बढ़ रहा है। '.repeat(800).slice(0, 12_000);
+  const messages = Array.from({length: 100}, () => message);
+  expect(message).toHaveLength(12_000);
+  rpc.mockResolvedValue({data: {accepted: [], errors: []}, error: null});
+
+  const response = await submitBulk(post('/api/reports/bulk', {messages, region: 'WB'}));
+
+  expect(response.status).toBe(202);
+  const [functionName, {p_reports: reports}] = rpc.mock.calls[0];
+  expect(functionName).toBe('submit_reports');
+  expect(reports).toHaveLength(100);
+  expect(reports[99]).toMatchObject({index: 99, text: message, region: 'WB'});
 });
 
 it('review rejects field viewers and forwards the operator version and masked changes', async () => {

@@ -649,7 +649,17 @@ ON CONFLICT(id) DO UPDATE SET public=false,file_size_limit=excluded.file_size_li
 CREATE FUNCTION public.media_object_allowed(p_bucket text,p_name text,p_write boolean DEFAULT false,p_delete boolean DEFAULT false) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
   SELECT EXISTS(SELECT 1 FROM public.media_assets m WHERE ((p_bucket='incident-media-raw' AND m.storage_path=p_name) OR (p_bucket='incident-media-processed' AND m.processed_path=p_name)) AND CASE WHEN p_write THEN p_bucket='incident-media-raw' AND m.status='pending' AND (m.created_by=auth.uid() OR public.is_operator()) WHEN p_delete THEN p_bucket='incident-media-raw' AND m.status='rejected' AND (m.created_by=auth.uid() OR public.is_operator()) ELSE public.can_read_report(m.report_id) END)
 $$;
-ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+-- Supabase Storage owns this table and enables RLS during provisioning.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_class
+    WHERE oid = 'storage.objects'::regclass AND relrowsecurity
+  ) THEN
+    RAISE EXCEPTION 'Supabase Storage must have row level security enabled on storage.objects before installing SAHAY';
+  END IF;
+END;
+$$;
 CREATE POLICY sahay_private_media_read ON storage.objects FOR SELECT TO authenticated USING(public.media_object_allowed(bucket_id,name));
 CREATE POLICY sahay_raw_media_upload ON storage.objects FOR INSERT TO authenticated WITH CHECK(public.media_object_allowed(bucket_id,name,true));
 CREATE POLICY sahay_cancelled_media_delete ON storage.objects FOR DELETE TO authenticated USING(public.media_object_allowed(bucket_id,name,false,true));

@@ -34,3 +34,6 @@ html:has(.native-dialog[open]) { overflow: hidden; }
 .translation-row strong { font-size: 13px; }
 .translation-row blockquote { font-size: 14px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media(max-width:540px){.translation-fields .field-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Leaflet supplies its renderer viewport dimensions; it is not a UI icon. */
+.map-canvas .leaflet-overlay-pane > svg{width:auto;height:auto}

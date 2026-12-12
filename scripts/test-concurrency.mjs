@@ -3,12 +3,14 @@ import {randomUUID} from 'node:crypto';
 import {readdir,readFile} from 'node:fs/promises';
 import {setTimeout as wait} from 'node:timers/promises';
 import pg from 'pg';
+import {Database} from '../apps/api/src/db.ts';
 
 // Use a disposable, empty local PostgreSQL cluster. Never initialize a supplied project.
 const url = new URL(process.env.SAHAY_TEST_DATABASE_URL ?? 'postgres://postgres@127.0.0.1:55437/sahay_concurrency_test');
 assert(['localhost','127.0.0.1','[::1]'].includes(url.hostname) && url.pathname==='/sahay_concurrency_test',
   'Concurrency checks require a dedicated local sahay_concurrency_test database.');
 const clients = [];
+let reference;
 async function connect() {
   const client = new pg.Client({connectionString:url.href,connectionTimeoutMillis:5000,statement_timeout:12000});
   await client.connect();
@@ -50,6 +52,32 @@ async function verifiedSource(client) {
 }
 try {
   const admin=await connect();
+  reference=new Database({url:url.href});
+  assert.equal((await reference.q('SHOW statement_timeout'))[0].statement_timeout,'10s',
+    'The reference application must configure a server-side statement deadline.');
+  const [{pid}]=await reference.q('SELECT pg_backend_pid() AS pid');
+  const started=Date.now();
+  await assert.rejects(reference.q('SELECT pg_sleep(30)'),error=>error.code==='57014'&&/statement timeout/i.test(error.message));
+  assert(Date.now()-started<14_000,'The server must cancel the active query before the client fallback deadline.');
+  const cancelled=(await admin.query('SELECT state FROM pg_stat_activity WHERE pid=$1',[pid])).rows[0];
+  assert(cancelled===undefined||cancelled.state==='idle','The cancelled statement must no longer be active; the pool may discard its failed connection.');
+  assert.deepEqual(await reference.q('SELECT 42 AS recovered'),[{recovered:42}]);
+  console.log('PASS reference database cancels active statements on the server and releases its connection');
+  await assert.rejects(reference.tx(async()=>{
+    await reference.q("SET LOCAL idle_in_transaction_session_timeout = '100ms'");
+    await wait(200);
+    await reference.q('SELECT 1');
+  }),error=>error.code==='25P03'&&/idle-in-transaction timeout/i.test(error.message));
+  assert.deepEqual(await reference.q('SELECT 43 AS recovered'),[{recovered:43}]);
+  console.log('PASS terminated idle transactions fail safely and the reference pool remains usable');
+  const [{pid:idlePid}]=await reference.q('SELECT pg_backend_pid() AS pid');
+  await admin.query('SELECT pg_terminate_backend($1)',[idlePid]);
+  await wait(100);
+  assert.deepEqual(await reference.q('SELECT 44 AS recovered'),[{recovered:44}]);
+  const closing=Date.now();
+  await reference.close();reference=undefined;
+  assert(Date.now()-closing<2000,'Closing the reference pool must not wait on terminated clients.');
+  console.log('PASS idle connection loss does not crash the reference application or block pool shutdown');
   const empty=await admin.query("SELECT NOT EXISTS(SELECT 1 FROM pg_tables WHERE schemaname IN ('public','auth','storage')) AND NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname IN ('anon','authenticated','service_role')) AS ok");
   assert(empty.rows[0].ok,'Use a fresh disposable cluster for this test.');
   await admin.query(await readFile('tests/fixtures/supabase-bootstrap.sql','utf8'));
@@ -92,5 +120,6 @@ try {
   assert.equal(replacement.id,firstJob.id);
   console.log('PASS concurrent claims skip locked jobs and recover an uncommitted claim');
 } finally {
+  await reference?.close();
   await Promise.allSettled(clients.map(client=>client.end()));
 }

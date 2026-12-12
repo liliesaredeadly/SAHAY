@@ -46,6 +46,7 @@ test.beforeAll(async () => {
       if (path === '/api/reports') {
         reportCalls++;
         const key = owner+':'+data.idempotencyKey;
+        if(reports.has(key)&&reports.get(key)!.text!==data.text)return json(res,409,{error:'This receipt key already belongs to a different source. Your unsent draft is preserved.'});
         if (!reports.has(key)) reports.set(key,{owner,text:data.text,report_id:crypto.randomUUID()});
         if (loseReportReply) {loseReportReply=false;return json(res,503,{error:'Receipt interrupted. Retry delivery.'});}
         return json(res,202,reports.get(key));
@@ -113,7 +114,7 @@ test('a saved media report survives offline reload and retries across two tabs w
   await page.reload();
   await expect.poll(()=>registrations).toBeGreaterThanOrEqual(2);
   await expect(page.getByLabel('Report delivery')).toContainText('No reports waiting to sync');
-  expect([...reports.values()]).toEqual([{report_id:expect.any(String),owner:alice,text:'School well flooded. Call [PHONE]'}]);
+  expect([...reports.values()]).toEqual([{report_id:expect.any(String),owner:alice,text:'School well flooded. Call 9876543210'}]);
   expect(reportCalls).toBe(1);expect(uploads).toBe(1);expect(media.size).toBe(1);
   expect(uploadedBytes.toString()).toBe('synthetic pixels');
   const remaining = await page.evaluate(async () => {
@@ -171,5 +172,100 @@ test('storage exhaustion preserves the form and sends no report',async ({page,co
   await expect(page.getByLabel('Source caption')).toHaveValue('Unsent source');
   await expect(page.getByRole('button',{name:'Remove attachment'})).toBeEnabled();
   await expect(page.getByLabel('Report delivery')).toContainText('No reports waiting to sync');
+  expect(reportCalls).toBe(0);
+});
+
+test('a changed-source receipt conflict retains the exact draft and its attachment across reload',async({page,context})=>{
+  await page.goto(origin+'/citizen/report');await expect(page.getByText('Online',{exact:true})).toBeVisible();
+  await context.setOffline(true);
+  await page.getByRole('button',{name:'Image / video / voice'}).click();await page.getByRole('button',{name:'Images',exact:true}).click();
+  await page.getByLabel('Choose source attachments').setInputFiles({name:'contact_9876543210.png',mimeType:'image/png',buffer:Buffer.from('synthetic retained pixels')});
+  const exact='  New distinct source. Call 9876543210\n\n  ';
+  await page.getByLabel('Source caption').fill(exact);await page.getByRole('button',{name:'Submit private report'}).click();
+  await expect(page.getByLabel('Report delivery')).toContainText('Awaiting server receipt');
+  const saved=await page.evaluate(async()=>{
+    const db=await new Promise<IDBDatabase>(resolve=>{const q=indexedDB.open('sahay-citizen-submissions');q.onsuccess=()=>resolve(q.result);});
+    try{return await new Promise<{id:string;source:{text:string}}[]>(resolve=>{const q=db.transaction('reports').objectStore('reports').getAll();q.onsuccess=()=>resolve(q.result);});}finally{db.close();}
+  });
+  expect(saved[0].source.text).toBe(exact);
+  reports.set(alice+':'+saved[0].id,{owner:alice,text:'First accepted source',report_id:crypto.randomUUID()});
+  await context.setOffline(false);await expect(page.getByRole('alert')).toContainText('Your unsent draft is preserved');
+  await page.reload();await expect(page.getByRole('alert')).toContainText('Your unsent draft is preserved');
+  await page.getByText('Recover this preserved draft').click();
+  await expect(page.getByLabel('Original saved source')).toHaveValue(exact);
+  await page.getByRole('button',{name:'Prepare saved attachment copies'}).click();
+  await expect(page.getByRole('link',{name:'Save contact_9876543210.png'})).toHaveAttribute('download','contact_9876543210.png');
+  const retained=await page.evaluate(async()=>{
+    const db=await new Promise<IDBDatabase>(resolve=>{const q=indexedDB.open('sahay-citizen-submissions');q.onsuccess=()=>resolve(q.result);});
+    try{
+      const rows=await Promise.all(['reports','attachments'].map(table=>new Promise<any[]>(resolve=>{const q=db.transaction(table).objectStore(table).getAll();q.onsuccess=()=>resolve(q.result);})))
+      return [rows[0],await Promise.all(rows[1].map(async(file:File)=>({name:file.name,text:await file.text()})))];
+    }finally{db.close();}
+  });
+  expect(retained[0][0].source.text).toBe(exact);expect(retained[1]).toEqual([{name:'contact_9876543210.png',text:'synthetic retained pixels'}]);
+  expect([...reports.values()][0].text).toBe('First accepted source');expect(uploads).toBe(0);
+  await expect(page.getByLabel('Report delivery')).toContainText('Awaiting server receipt');
+});
+
+test('cold offline text capture stays unclaimed across account changes until the author enters the recovery code',async ({page,context}) => {
+  await page.goto(origin+'/citizen');
+  await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));
+  await context.setOffline(true);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.getByLabel('What is happening?').fill('Water rising at the market. Call 9876543210');
+  await page.getByLabel('Incident site or landmark').fill('Market entrance near 9876543210');
+  await page.getByRole('button',{name:'Save on this device'}).click();
+  await expect(page.getByRole('status')).toHaveText('Saved on this device. Awaiting delivery.');
+  const code = await page.locator('#code').innerText();
+  expect(code).toMatch(/^([A-F\d]{4}-){3}[A-F\d]{4}$/);
+  const saved = await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>(resolve => {
+      const request=indexedDB.open('sahay-citizen-submissions'); request.onsuccess=()=>resolve(request.result);
+    });
+    try {return await new Promise<{source:{text:string;reportedLocation:string};owner:string}[]>(resolve=>{
+      const request=db.transaction('reports').objectStore('reports').getAll(); request.onsuccess=()=>resolve(request.result);
+    });} finally {db.close();}
+  });
+  expect(saved).toHaveLength(1);
+  expect(saved[0].source).toEqual({text:'Water rising at the market. Call 9876543210',reportedLocation:'Market entrance near 9876543210'});
+  expect(saved[0].owner).toMatch(/^offline-draft:/);
+  expect(saved[0].owner).not.toContain(code);
+  expect(reportCalls).toBe(0);
+  await context.addCookies([{url:origin,name:'fixture_account',value:bob}]);
+  await context.setOffline(false);
+  await expect(page.getByRole('link',{name:'Open my dashboard'})).toBeVisible();
+  await expect(page.locator('#code')).toHaveText(code);
+  await page.getByRole('link',{name:'Open my dashboard'}).click();
+  await expect(page.getByLabel('Report delivery')).toContainText('No reports waiting to sync');
+  await expect(page.getByText(/Water rising at the market/)).toHaveCount(0);
+  await page.getByText('Recover a report saved offline').click();
+  await page.getByLabel('Recovery code').fill('0000-0000-0000-0000');
+  await page.getByRole('button',{name:'Send with this account'}).click();
+  await expect(page.getByRole('status').filter({hasText:'No unclaimed report'})).toBeVisible();
+  expect(reportCalls).toBe(0);
+  await context.addCookies([{url:origin,name:'fixture_account',value:alice}]);
+  await page.reload();
+  await expect(page.getByLabel('Report delivery')).toContainText('No reports waiting to sync');
+  expect(reportCalls).toBe(0);
+  await page.getByText('Recover a report saved offline').click();
+  await page.getByLabel('Recovery code').fill(code);
+  await page.getByRole('button',{name:'Send with this account'}).click();
+  await expect(page.getByLabel('Report delivery')).toContainText('Server received report');
+  expect([...reports.values()]).toEqual([{owner:alice,text:'Water rising at the market. Call 9876543210',report_id:expect.any(String)}]);
+  await page.getByLabel('Recovery code').fill(code);
+  await page.getByRole('button',{name:'Send with this account'}).click();
+  await expect(page.getByRole('status').filter({hasText:'No unclaimed report'})).toBeVisible();
+  expect(reportCalls).toBe(1);
+});
+
+test('reconnecting while composing on the cold offline page preserves unsaved text',async ({page,context})=>{
+  await page.goto(origin+'/citizen/report');
+  await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));
+  await context.setOffline(true);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.getByLabel('What is happening?').fill('Still composing a private report');
+  await context.setOffline(false);
+  await expect(page.getByRole('link',{name:'Open my dashboard'})).toBeVisible();
+  await expect(page.getByLabel('What is happening?')).toHaveValue('Still composing a private report');
   expect(reportCalls).toBe(0);
 });

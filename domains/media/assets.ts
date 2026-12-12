@@ -2,7 +2,6 @@ import 'server-only';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import type {z} from 'zod';
 import {dbError, HttpError} from '../../lib/security/http';
-import {maskPii} from '../../lib/security/pii';
 import type {mediaInput} from './requests';
 
 export async function registerMedia(db: SupabaseClient, input: z.infer<typeof mediaInput>) {
@@ -10,7 +9,7 @@ export async function registerMedia(db: SupabaseClient, input: z.infer<typeof me
     ...(input.submissionKey ? {p_submission_key:input.submissionKey} : {}),
     p_report_id: input.reportId,
     p_kind: input.kind,
-    p_filename: maskPii(input.filename.replace(/[\\/\x00-\x1f]/g, '_')),
+    p_filename: input.filename,
     p_mime: input.mime,
     p_bytes: input.bytes,
   });

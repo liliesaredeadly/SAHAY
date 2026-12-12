@@ -1,0 +1,53 @@
+// @vitest-environment jsdom
+import {webcrypto} from 'node:crypto';
+import {afterEach,expect,it,vi} from 'vitest';
+import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {FallbackActions} from '../domains/delivery/fallback-actions';
+import type {DeliveryPass} from '../domains/delivery/packet';
+import type {PendingReport} from '../domains/reporting/offline-store';
+
+afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();localStorage.clear();});
+const owner='10000000-0000-4000-8000-000000000001',id='20000000-0000-4000-8000-000000000001';
+const row:PendingReport={id,owner,savedAt:0,source:{text:'Synthetic: drinking water needed.',reportedLocation:'Ward 1'},remaining:[]};
+const pass:DeliveryPass={owner,until:Math.floor(Date.now()/1000)+3600,key:Buffer.alloc(32,7).toString('base64'),sms:'+12025550198',hotspot:'https://station.example'};
+it('keeps the SMS draft behind explicit consent and accepts a hotspot acknowledgement only from the selected station window for this report',async()=>{
+  vi.stubGlobal('crypto',webcrypto);
+  const child={postMessage:vi.fn()} as unknown as Window;
+  const open=vi.spyOn(window,'open').mockReturnValue(child);
+  render(<FallbackActions report={row} pass={pass}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Other ways to send'}));
+  const consent=await screen.findByRole('checkbox');
+  expect(screen.queryByRole('link',{name:'Open SMS composer'})).toBeNull();
+  expect(open).not.toHaveBeenCalled();
+  fireEvent.click(consent);
+  const href=screen.getByRole('link',{name:'Open SMS composer'}).getAttribute('href');
+  expect(decodeURIComponent(href!)).toContain('sms:'+pass.sms+'?body=SAHAY1 ');
+  const replyOptIn=screen.getByLabelText(/Send one SMS receipt/);
+  expect((replyOptIn as HTMLInputElement).checked).toBe(false);
+  fireEvent.click(replyOptIn);
+  expect(decodeURIComponent(screen.getByRole('link',{name:'Open SMS composer'}).getAttribute('href')!)).toContain('?body=SAHAY1R ');
+  expect(screen.queryByText('Received by hotspot')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Open relief hotspot'}));
+  const notify=(origin:string,source:Window|null,data:object)=>fireEvent(window,new MessageEvent('message',{origin,source,data}));
+  const receipt='30000000-0000-4000-8000-000000000001';
+  const ack={type:'sahay-hotspot-received',id,receipt};
+  notify('https://outside.example',child,ack);
+  notify(pass.hotspot!,null,ack);
+  notify(pass.hotspot!,child,{...ack,id:owner});
+  expect(screen.queryByText('Received by hotspot')).toBeNull();
+  notify(pass.hotspot!,child,{type:'sahay-hotspot-ready'});
+  expect(child.postMessage).toHaveBeenCalledWith(expect.objectContaining({type:'sahay-report',packet:expect.stringContaining('SAHAY1 ')}),pass.hotspot);
+  notify(pass.hotspot!,child,ack);
+  await waitFor(()=>expect(screen.getByText('Received by hotspot')).toBeTruthy());
+  expect(screen.queryByText('Received by control room')).toBeNull();
+  expect(localStorage.getItem('sahay.hotspot.'+owner+'.'+id)).toBe(receipt);
+});
+it('keeps an oversized source intact for hotspot transfer without offering an SMS composer',async()=>{
+  vi.stubGlobal('crypto',webcrypto);
+  const text='पानी '.repeat(240);
+  render(<FallbackActions report={{...row,source:{...row.source,text}}} pass={pass}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Other ways to send'}));
+  await screen.findByText(/exceeds the SMS limit/);
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect((screen.getByLabelText('Saved report packet') as HTMLTextAreaElement).value).toContain(text);
+});

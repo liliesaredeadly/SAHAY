@@ -1,5 +1,26 @@
 import {expect, test} from '@playwright/test';
 
+test('the priority queue shows triage status and reorders after an assessment', async ({page}) => {
+  await page.goto('/demo');
+  const queue = page.getByRole('region', {name: 'Priority queue'});
+  const rows = queue.getByRole('listitem');
+  await expect(rows.first()).toContainText('Critical · Immediate danger');
+  await expect(rows.first()).toContainText('To verify');
+  await expect(rows.filter({hasText: 'Drinking water request'})).toContainText('Confirmed');
+  await queue.getByRole('button', {name: /Shelter assistance/}).click();
+  const review = page.getByRole('dialog', {name: 'Review incident'});
+  await review.getByRole('button', {name: 'Edit assessment'}).click();
+  const edit = page.getByRole('dialog', {name: 'Edit operator assessment'});
+  await edit.getByLabel('Overall severity').selectOption('S0');
+  await edit.getByLabel('Reason / operator notes').fill('Synthetic exercise confirms immediate danger.');
+  await edit.getByRole('button', {name: 'Save assessment'}).click();
+  await expect(edit).toHaveCount(0);
+  await expect(review.getByRole('heading', {name: 'Shelter assistance'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(rows.nth(1)).toContainText('Shelter assistance');
+  await expect(rows.nth(1)).toContainText('Critical · Immediate danger');
+});
+
 test('focus reader follows the filtered queue and returns to its launcher', async ({page}) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));

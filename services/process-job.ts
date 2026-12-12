@@ -11,6 +11,9 @@ import {translateReport, TRANSLATION_VERSION} from '../domains/intelligence/tran
 import {createTranscriber} from '../domains/media/transcribe';
 import {incidentSelection, mapIncident} from '../domains/review/incident-mapper';
 import {maskPii} from '../packages/core/src/pipeline';
+import {logAiFailure} from '../lib/operations/log';
+import {isRetryableWorkError as transient} from '../lib/operations/retryable';
+import {effectiveAiLimit} from '../domains/intelligence/budget';
 
 export interface ClaimedJob {id:string;report_id:string;attempts:number;retry_count?:number;worker_id:string;report:Record<string,any>;media:Record<string,any>[];}
 export interface ProcessJobOptions {beforeAiCall?:(signal:AbortSignal)=>Promise<void>;signal?:AbortSignal;}
@@ -19,8 +22,6 @@ class TransientWorkError extends Error {readonly retryable=true;}
 class BudgetReached extends Error {}
 const MAX_BYTES=25*1024*1024;
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-function transient(error:unknown):boolean{return typeof error==='object'&&error!==null&&(error as {retryable?:boolean}).retryable===true;}
-function integer(value:string|undefined,fallback:number,min:number,max:number){const parsed=Number(value);return Number.isSafeInteger(parsed)&&parsed>=min&&parsed<=max?parsed:fallback;}
 function mediaPath(job:ClaimedJob,asset:Record<string,any>,ready:boolean):string{
  const actor=ready?job.report.created_by:asset.created_by??job.report.created_by;
  if(!UUID.test(String(actor))||!UUID.test(job.report_id)||!UUID.test(String(asset.id))||asset.report_id&&asset.report_id!==job.report_id)throw Error('Invalid attachment ownership.');
@@ -54,9 +55,11 @@ export async function processJob(db:SupabaseClient,job:ClaimedJob,provider:AIPro
  const reserve=async()=>{
   await requireClaim();
   if(budgetReached)throw new BudgetReached();
+   const limit=effectiveAiLimit();
+   if(limit===null){budgetReached=true;mediaFlags.add('ai_budget_unconfigured');throw new BudgetReached();}
   await options.beforeAiCall?.(controller.signal);
   await requireClaim();
-  const {error}=await db.rpc('reserve_ai_call',{p_limit:integer(process.env.AI_MAX_CALLS,1000,1,1_000_000)});
+   const {error}=await db.rpc('reserve_ai_call',{p_limit:limit});
   if(error){if(String(error.message).includes('AI_BUDGET_LIMIT')){budgetReached=true;mediaFlags.add('ai_budget_reached');throw new BudgetReached();}throw new TransientWorkError('AI budget service unavailable.');}
   await requireClaim();
  };
@@ -101,6 +104,8 @@ export async function processJob(db:SupabaseClient,job:ClaimedJob,provider:AIPro
      await requireClaim();
      const {data:applied,error:applyError}=await db.rpc('update_processed_media',{p_job_id:job.id,p_attempt:job.attempts,p_media_id:asset.id,p_processed_path:uploadedPath,p_mime:media.mime,p_bytes:media.bytes,p_duration_seconds:media.durationSeconds,p_transcript:transcript,p_error:null});
      if(applyError){
+       // A CHECK rejection is deterministic and the transaction cannot have adopted this object.
+       if(applyError.code==='23514')throw Error('Processed attachment violates its storage contract.');
       // A lost RPC response can hide a committed write. Preserve that object.
       const {data:row,error:readError}=await db.from('media_assets').select('processed_path,status').eq('id',asset.id).maybeSingle();
       if(!readError&&row?.processed_path===uploadedPath){committed=true;savedPath=uploadedPath;}
@@ -149,7 +154,8 @@ export async function processJob(db:SupabaseClient,job:ClaimedJob,provider:AIPro
   }
   await requireClaim();
   let providerFailure:unknown;
-  const meteredProvider:AIProvider={...provider,generate:async(input)=>{try{await reserve();return await provider.generate({...input,signal:controller.signal});}catch(error){providerFailure=error;throw error;}}};
+  let aiStage:'extraction'|'translation'='extraction';
+  const meteredProvider:AIProvider={...provider,generate:async(input)=>{try{await reserve();return await provider.generate({...input,signal:controller.signal});}catch(error){providerFailure=error;logAiFailure(error,{jobId:job.id,generation:job.attempts,stage:aiStage,hasImages:Boolean(input.images?.length)});throw error;}}};
   const output=await runIntelligence({text:job.report.original_text??'',reportedLocation:job.report.reported_location??null,images,transcript:transcripts.join('\n')||null,mediaDurationSeconds:mediaDuration},meteredProvider);
   if(fenced)return;
   if(transient(providerFailure)){await retry();return;}
@@ -164,12 +170,27 @@ export async function processJob(db:SupabaseClient,job:ClaimedJob,provider:AIPro
   output.needs=output.needs.map(need=>({...need,evidence:need.evidence.map(transcriptSource)}));
   output.flags=[...new Set([...output.flags,...mediaFlags])];
   if(output.reportedLocation&&provider.configured){
-   const {data:candidates,error}=await db.from('incidents').select(incidentSelection).eq('status','active').gte('created_at',new Date(Date.now()-30*60*1000).toISOString()).limit(100);
-   if(!error){const current=mapIncident({id:job.report.incident_id,created_at:job.report.created_at,status:'active',verification_status:'needs_verification',original_reports:[{...job.report,media_assets:acceptedMedia}],...assessmentRecord(output)});output.duplicateCandidateIds=duplicateCandidates(current,(candidates??[]).map(mapIncident));}
-   else output.flags=[...new Set([...output.flags,'duplicate_check_unavailable'])];
+   const received=Date.parse(String(job.report.created_at));
+   if(Number.isFinite(received)){
+    const candidates:Record<string,any>[]=[],pageSize=100,maximum=500;
+    let unavailable=false;
+    for(let offset=0;offset<maximum;offset+=pageSize){
+     await requireClaim();
+     const {data,error}=await db.from('incidents').select(incidentSelection).eq('status','active')
+      .gte('created_at',new Date(received-30*60*1000).toISOString()).lte('created_at',new Date(received+30*60*1000).toISOString())
+      .order('created_at',{ascending:false}).order('id',{ascending:false}).range(offset,offset+pageSize-1);
+     if(error){unavailable=true;break;}
+     candidates.push(...(data??[]));
+     if((data?.length??0)<pageSize)break;
+     if(offset+pageSize===maximum)mediaFlags.add('duplicate_search_limited');
+    }
+    if(!unavailable){const current=mapIncident({id:job.report.incident_id,created_at:job.report.created_at,status:'active',verification_status:'needs_verification',original_reports:[{...job.report,media_assets:acceptedMedia}],...assessmentRecord(output)});output.duplicateCandidateIds=duplicateCandidates(current,candidates.map(mapIncident));}
+    else output.flags=[...new Set([...output.flags,'duplicate_check_unavailable'])];
+   }else output.flags=[...new Set([...output.flags,'duplicate_check_unavailable'])];
   }
   await requireClaim();
   const readingTranscripts = acceptedMedia.flatMap(asset => typeof asset.transcript === 'string' ? [asset.transcript] : []);
+  aiStage='translation';
   const translations = await translateReport(job.report.original_text ?? '', readingTranscripts, {
    region: job.report.language_region ?? output.readingRegion, regionalLanguage: job.report.regional_language,
   }, job.report.reported_location ?? output.reportedLocation, meteredProvider);

@@ -1,5 +1,5 @@
 import type {LanguagePreference} from './regions';
-import {maskPii} from '../../packages/core/src/pii';
+import {recoveryOwner} from './offline-recovery';
 
 export interface OfflineInput extends LanguagePreference {
   text: string;
@@ -15,6 +15,7 @@ export interface PendingReport {
   remaining: string[];
   reportId?: string;
   error?: string;
+  errorStatus?: number;
 }
 
 const dbName = 'sahay-citizen-submissions';
@@ -93,16 +94,14 @@ export async function saveOffline(owner: string, key: string, input: OfflineInpu
   const remaining = files.map(() => crypto.randomUUID());
   const entry: PendingReport = {
     owner, id:key, savedAt:Date.now(), remaining,
-    source:{...language, text:maskPii(text), reportedLocation:reportedLocation && maskPii(reportedLocation)},
+    source:{...language, text, reportedLocation},
   };
   // A committed report always has all its blobs, including after a quota failure or tab close.
   try {
     await write(['reports','attachments'], tx => {
       tx.objectStore('reports').add(entry);
       files.forEach((file,index) => {
-        const name = maskPii(file.name.replace(/[\\/\x00-\x1f]/g,'_')).slice(0,200) || 'attachment';
-        const safe = new File([file],name,{type:file.type,lastModified:file.lastModified});
-        tx.objectStore('attachments').add(safe,[owner,key,remaining[index]]);
+        tx.objectStore('attachments').add(file,[owner,key,remaining[index]]);
       });
     });
   } catch (error) {
@@ -115,6 +114,24 @@ export async function saveOffline(owner: string, key: string, input: OfflineInpu
 
 export function pendingFor(owner: string): Promise<PendingReport[]> {
   return read('reports',table => table.index('owner').getAll(owner));
+}
+
+// Move a text-only draft into the authenticated outbox atomically, preserving its idempotency key.
+export async function claimOfflineDraft(owner: string, code: string) {
+  const partition = await recoveryOwner(code);
+  let claimed = false;
+  await write(['reports'], tx => {
+    const table = tx.objectStore('reports');
+    const get = table.index('owner').get(partition);
+    get.onsuccess = () => {
+      const entry: PendingReport | undefined = get.result;
+      if (!entry || entry.remaining.length || entry.reportId) return;
+      table.add({...entry, owner});
+      table.delete([partition, entry.id]);
+      claimed = true;
+    };
+  });
+  if (!claimed) throw new Error('No unclaimed report matches that code in this browser.');
 }
 
 export function pendingFile(entry: PendingReport, key: string): Promise<File | undefined> {

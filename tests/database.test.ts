@@ -3,6 +3,21 @@ import { PGlite } from '@electric-sql/pglite';
 import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
+it('rolls back installation if managed Storage row security is disabled', async () => {
+  const installation = new PGlite();
+  try {
+    await installation.exec(await readFile(resolve('tests/fixtures/supabase-bootstrap.sql'), 'utf8'));
+    await installation.exec('ALTER TABLE storage.objects DISABLE ROW LEVEL SECURITY');
+    const migration = await readFile(resolve('supabase/migrations/202612070001_sahay.sql'), 'utf8');
+    await expect(installation.exec(migration)).rejects.toThrow(/row level security enabled on storage\.objects/);
+    await installation.exec('ROLLBACK');
+    expect((await installation.query("SELECT to_regclass('public.profiles') AS profiles")).rows)
+      .toEqual([{profiles: null}]);
+  } finally {
+    await installation.close();
+  }
+});
+
 const owner='10000000-0000-4000-8000-000000000001',other='10000000-0000-4000-8000-000000000002',operator='10000000-0000-4000-8000-000000000003';
 let db:PGlite;
 async function asUser(id:string,role='authenticated'){
@@ -241,7 +256,8 @@ describe('Supabase transactional and role boundary',()=>{
 
   it('retains regional preferences across replay and commits translations only for the fenced report', async () => {
     const key=crypto.randomUUID(), row=await rpc('submit_localized_report',['मदत हवी',null,'web',key,'MH','mr']);
-    await rpc('submit_localized_report',['Retry',null,'web',key,'WB','bn']);
+    await expect(rpc('submit_localized_report',['Retry',null,'web',key,'WB','bn'])).rejects.toThrow(/SUBMISSION_KEY_CONFLICT/);
+    expect(await rpc('submit_localized_report',['मदत हवी',null,'web',key,'MH','mr'])).toEqual(row);
     await asUser('','service_role');
     const job=await rpc('claim_processing_job',['worker-locales']);
     expect(job.report).toMatchObject({language_region:'MH',regional_language:'mr'});
@@ -263,6 +279,105 @@ describe('Supabase transactional and role boundary',()=>{
     expect((await db.query<any>('SELECT role FROM profiles WHERE id=$1',[citizen])).rows[0].role).toBe('citizen');
     await expect(db.query("UPDATE profiles SET role='administrator' WHERE id=$1",[citizen])).rejects.toThrow(/permission denied/);
     await expect(rpc('admin_set_role',[citizen,'administrator','Promote myself'])).rejects.toThrow(/FORBIDDEN/);
+  });
+  it('keeps alert areas private and fences opt-in, duplicate weather sends, cancellation and revocation',async()=>{
+    await rpc('save_weather_area',['West Bengal','Kolkata','bn',22.594,88.369]);
+    await expect(rpc('set_weather_sms',[true])).rejects.toThrow('VERIFY_PHONE_FIRST');
+    const endpoint='https://fcm.googleapis.com/fcm/send/test';
+    const keys={auth:'a'.repeat(22),p256dh:'a'.repeat(87)};
+    await expect(rpc('set_weather_device',['https://example.invalid/endpoint',keys])).rejects.toThrow('INVALID_DEVICE');
+    await rpc('set_weather_device',[endpoint,keys]);
+    expect(await rpc('weather_channel_status',[endpoint])).toEqual({push:true,sms:false});
+    await asUser(other);
+    expect((await db.query('SELECT district FROM weather_areas')).rows).toEqual([]);
+    await expect(db.query('SELECT * FROM weather_devices')).rejects.toThrow(/permission denied/);
+    await expect(rpc('weather_recipient_page',[null,20])).rejects.toThrow(/permission denied/);
+    await asUser('','service_role');
+    const row=(await db.query<any>('SELECT * FROM weather_recipient_page(NULL,20)')).rows[0];
+    const issued=new Date().toISOString();
+    const claim=(event:string,hash:string,cancel:boolean,refs:string[]=[])=>rpc('claim_weather_notice',[owner,row.version,row.devices[0].id,event,hash,issued,cancel,refs,event]);
+    expect(await claim('unseen','cancel',true)).toBeNull();
+    const lease=await claim('initial','warning',false);
+    expect(lease).toBeTruthy();
+    expect(await claim('initial','warning',false)).toBeNull();
+    await rpc('finish_weather_notice',[lease,'warning',issued,true]);
+    expect(await claim('initial','warning',false)).toBeNull();
+    expect(await claim('official-cancel','ended',true,['initial'])).toBeTruthy();
+    await asUser(owner);
+    await rpc('forget_weather_area');
+    await asUser('','service_role');
+    expect((await db.query('SELECT * FROM weather_recipient_page(NULL,20)')).rows).toHaveLength(0);
+    expect(await claim('later','urgent',false)).toBeNull();
+  });
+  it('requires fresh SMS consent for a changed verified phone and respects withdrawal',async()=>{
+    await rpc('save_weather_area',['West Bengal','Kolkata','bn',null,null]);
+    async function setConfirmedPhone(number:string) {
+      await db.exec('RESET ROLE');
+      await db.query('UPDATE auth.users SET phone=$1,phone_confirmed_at=now() WHERE id=$2',[number,owner]);
+    }
+    await setConfirmedPhone('910000000001');
+    await asUser('','service_role');
+    const recipients=()=>db.query<{version:string}>('SELECT version FROM weather_recipient_page(NULL,20)');
+    const claim=(version:string)=>rpc('claim_weather_notice',[owner,version,'sms','rain','first',new Date().toISOString(),false,[],'bulletin']);
+    expect((await recipients()).rows).toHaveLength(0);
+    await asUser(owner);
+    await rpc('set_weather_sms',[true]);
+    await asUser('','service_role');
+    const original=(await recipients()).rows[0].version;
+    expect(await claim(original)).toBeTruthy();
+    await setConfirmedPhone('910000000002');
+    await asUser('','service_role');
+    expect(await rpc('claim_weather_notice',[owner,original,'sms','new-rain','new',new Date().toISOString(),false,[],'new-bulletin'])).toBeNull();
+    await asUser(owner);
+    await rpc('set_weather_sms',[false]);
+    await asUser('','service_role');
+    expect((await recipients()).rows).toHaveLength(0);
+  });
+  it('records a staff request at signup and grants operator access only after administrator approval',async()=>{
+    const applicant=crypto.randomUUID();
+    await db.exec('RESET ROLE');
+    await db.query('INSERT INTO auth.users(id,raw_user_meta_data) VALUES($1,$2)',
+      [applicant,{registration_workspace:'control_room',role:'administrator'}]);
+    await db.query("UPDATE profiles SET role='administrator' WHERE id=$1",[other]);
+    const profile=async()=> (await db.query('SELECT role,control_room_requested_at IS NOT NULL AS pending FROM profiles WHERE id=$1',[applicant])).rows[0];
+    await asUser(applicant);
+    expect(await profile()).toEqual({role:'citizen',pending:true});
+    await expect(rpc('approve_control_room_request',[applicant,'self'])).rejects.toThrow('FORBIDDEN');
+    await asUser(operator);
+    await expect(rpc('approve_control_room_request',[applicant,'operator attempt'])).rejects.toThrow('FORBIDDEN');
+    await asUser(other);
+    await expect(rpc('approve_control_room_request',[applicant,'   '])).rejects.toThrow('NOTES_REQUIRED');
+    await rpc('approve_control_room_request',[applicant,'Confirmed with shift supervisor']);
+    expect(await profile()).toEqual({role:'operator',pending:false});
+    await expect(rpc('approve_control_room_request',[applicant,'Repeat'])).rejects.toThrow(/no longer pending/);
+  });
+  it('shares only distance-banded summaries of nearby confirmed and located active incidents',async()=>{
+    const citizen=crypto.randomUUID();
+    await db.exec('RESET ROLE');
+    await db.query('INSERT INTO auth.users(id) VALUES($1)',[citizen]);
+    async function insert(lat:number,lon:number,state='active',verification='confirmed',located=true,canonical:string|null=null){
+      const row=await db.query<{id:string}>(`INSERT INTO incidents(created_by,title,reported_location,
+        disaster_domain,severity,status,verification_status,location_verified,latitude,longitude,canonical_incident_id)
+        VALUES($1,'Private source','Private address','flood','S2',$2,$3,$4,$5,$6,$7) RETURNING id`,
+        [other,state,verification,located,lat,lon,canonical]);
+      return row.rows[0].id;
+    }
+    const primary=await insert(22.59,88.37);
+    await insert(22.62,88.37); await insert(22.6798,88.37); await insert(22.681,88.37);
+    await insert(22.59,88.37,'resolved'); await insert(22.59,88.37,'active','needs_verification');
+    await insert(22.59,88.37,'active','confirmed',false);
+    await insert(22.59,88.37,'active','confirmed',true,primary);
+    await insert(0,-179.99);
+    await asUser(citizen);
+    const search=(lat:number|null,lon:number)=>db.query('SELECT * FROM nearby_citizen_reports($1,$2)',[lat,lon]);
+    expect((await search(22.59,88.37)).rows).toEqual([2,5,10].map(distance_band=>({category:'flood',severity:'S2',distance_band})));
+    expect((await search(0,179.99)).rows).toHaveLength(1);
+    expect((await search(0,0)).rows).toEqual([]);
+    expect((await db.query('SELECT id FROM incidents WHERE id=$1',[primary])).rows).toEqual([]);
+    await expect(search(null,0)).rejects.toThrow('Invalid coordinates');
+    await expect(search(91,0)).rejects.toThrow('Invalid coordinates');
+    await asUser('','anon');
+    await expect(search(22.59,88.37)).rejects.toThrow(/permission denied/);
   });
   it('shows citizens only their own masked receipt and its updated review status',async()=>{
     const foreign=await submit('Other household',null);
@@ -339,7 +454,8 @@ describe('Supabase transactional and role boundary',()=>{
   it('atomically admits one source and job, masks access by ownership, and rejects nonoperator review',async()=>{
     const key=crypto.randomUUID();
     const created=await rpc('submit_report',['Help','Ward 4 school','web',key]);
-    expect(await rpc('submit_report',['Changed retry','Another location','web',key])).toEqual(created);
+    await expect(rpc('submit_report',['Changed retry','Another location','web',key])).rejects.toThrow(/SUBMISSION_KEY_CONFLICT/);
+    expect(await rpc('submit_report',['Help','Ward 4 school','web',key])).toEqual(created);
     expect((await db.query<any>('SELECT original_text FROM original_reports')).rows).toEqual([{original_text:'Help'}]);
     await expect(rpc('review_incident',[created.incident_id,1,'confirm',{},null])).rejects.toThrow(/FORBIDDEN/);
     await asUser(other);

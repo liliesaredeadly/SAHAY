@@ -8,9 +8,15 @@
     "packages/core"
   ],
   "engines": {
-    "node": ">=22.14.0"
+    "node": "22.x"
   },
   "scripts": {
+    "predev": "node scripts/build-offline-capture.mjs",
+    "prebuild": "node scripts/build-offline-capture.mjs && node --import tsx scripts/package-evaluation.ts",
+    "pretest": "node scripts/build-offline-capture.mjs",
+    "pretest:e2e": "node scripts/build-offline-capture.mjs",
+    "relay:demo": "node --import tsx scripts/relay.ts --local-demo",
+    "alerts:configure": "node scripts/configure-weather-push.mjs",
     "dev": "next dev --webpack --hostname 127.0.0.1",
     "dev:api": "tsx watch apps/api/src/main.ts",
     "dev:web": "vite --config apps/web/vite.config.ts",
@@ -20,9 +26,12 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test",
-    "test:concurrency": "node scripts/test-concurrency.mjs",
+    "test:e2e": "node scripts/test-e2e.mjs",
+    "test:concurrency": "node --import tsx scripts/test-concurrency.mjs",
     "evaluate": "tsx scripts/evaluate.ts",
+    "backup:files": "node scripts/backup.mjs",
+    "test:recovery": "vitest run tests/backup-archive.test.ts tests/backup-recovery.test.ts",
+    "test:simulation": "vitest run tests/disaster-simulation.test.ts",
     "check": "npm run typecheck && npm test && npm run build",
     "dev:legacy": "tsx scripts/dev.ts",
     "start:legacy": "tsx apps/api/src/main.ts",
@@ -55,11 +64,13 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-leaflet": "^5.0.0",
+    "saxes": "^6.0.0",
     "server-only": "^0.0.1",
     "sharp": "^0.35.6",
     "tailwind-merge": "^3.7.3",
     "tailwindcss": "^4.3.5",
     "tus-js-client": "^4.3.1",
+    "web-push": "^4.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -73,6 +84,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@types/web-push": "^3.6.4",
     "@vitejs/plugin-react": "^4.7.0",
     "esbuild": "0.28.2",
     "jsdom": "^26.1.0",

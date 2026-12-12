@@ -1,0 +1,3 @@
+# Postal locality directory
+
+The source is the [GeoNames India postal download](https://download.geonames.org/export/zip/IN.zip) from 10 December 2026, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The bundled read-only SQLite directory contains unique rows with the locality, PIN code, state, district, latitude and longitude from the source. Coordinate quality varies. The picker uses postal coordinates to position the map and suggest nearby areas. A report receives a precise pin only when a citizen explicitly chooses one. [GeoNames documentation](https://download.geonames.org/export/zip/readme.txt)

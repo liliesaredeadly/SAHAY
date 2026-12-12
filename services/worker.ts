@@ -6,6 +6,10 @@ import {pathToFileURL} from 'node:url';
 import {configuredProvider} from '../domains/intelligence/provider';
 import {processJob,type ClaimedJob} from './process-job';
 import {logEvent} from '../lib/operations/log';
+import {runWeatherNotifications} from './weather-notifications';
+import {cleanupCancelledMedia} from './cancelled-media-cleanup';
+import {createServiceObserver,observationCode} from './service-observation';
+import {effectiveAiLimit} from '../domains/intelligence/budget';
 
 function limit(value:string|undefined,fallback:number,max:number){if(!value?.trim())return fallback;const parsed=Number(value);return Number.isFinite(parsed)?Math.max(1,Math.min(max,Math.trunc(parsed))):fallback;}
 export function workerSettings(env:Record<string,string|undefined>=process.env){return {concurrency:limit(env.WORKER_CONCURRENCY,2,4),rpm:limit(env.AI_RPM,12,60)};}
@@ -40,23 +44,58 @@ export async function runWorker(){
  dotenv.config({path:['.env.local','.env'],quiet:true});
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY;
  if(!url||!key){console.error('Configure NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY before starting the worker. See README.md.');process.exitCode=1;return;}
+ let observe:ReturnType<typeof createServiceObserver>=async()=>{};
+ const storagePrefix=new URL('/storage/v1/',url).href;
  const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:async(input,init)=>{
   const deadline=AbortSignal.timeout(60_000);
-  return await fetch(input,{...init,signal:init?.signal?AbortSignal.any([init.signal,deadline]):deadline});
+  const address=typeof input==='string'?input:input instanceof URL?input.href:input.url;
+  const storage=address.startsWith(storagePrefix);
+  try {
+   const response=await fetch(input,{...init,signal:init?.signal?AbortSignal.any([init.signal,deadline]):deadline});
+   if(storage)await observe('storage',response.ok,response.ok?'OK':response.status===429?'RATE_LIMITED':'HTTP_ERROR');
+   return response;
+  }catch(error){if(storage)await observe('storage',false,observationCode(error));throw error;}
  }}});
+ observe=createServiceObserver(async(service,success,code)=>{
+  const {error}=await db.rpc('note_service_observation',{p_service:service,p_success:success,p_code:code}).abortSignal(AbortSignal.timeout(2000));
+  if(error)throw Error('Observation unavailable');
+ });
  const workerId=randomUUID(),shutdown=new AbortController();
- const provider=configuredProvider();
+ const originalProvider=configuredProvider();
+ const provider={...originalProvider,generate:async(input:Parameters<typeof originalProvider.generate>[0])=>{
+  try{const response=await originalProvider.generate(input);await observe('provider',true);return response;}
+  catch(error){await observe('provider',false,observationCode(error));throw error;}
+ }};
  const settings=workerSettings(),beforeAiCall=createAiCallGate(settings.rpm);
  const active=new Set<Promise<void>>();
  const stop=()=>shutdown.abort();process.once('SIGINT',stop);process.once('SIGTERM',stop);
+ const weather=runWeatherNotifications(db,shutdown.signal,observe);
  let nextPulse=0,queueFailures=0,pulseFailed=false;
+ let nextLocationCleanup=0,locationCleanup:Promise<void>|null=null;
+ let nextMediaCleanup=0,mediaCleanup:Promise<void>|null=null;
  logEvent('worker_started',{concurrency:settings.concurrency});
  try{
   while(!shutdown.signal.aborted){
+   if(!mediaCleanup && Date.now()>=nextMediaCleanup){
+    nextMediaCleanup=Date.now()+60_000;
+    mediaCleanup=cleanupCancelledMedia(db,shutdown.signal)
+      .catch(()=>{if(!shutdown.signal.aborted)console.error('Cancelled attachment cleanup unavailable');})
+      .finally(()=>{mediaCleanup=null;});
+   }
+   if(!locationCleanup && Date.now()>=nextLocationCleanup){
+    nextLocationCleanup=Date.now()+120_000;
+    locationCleanup=Promise.all([
+      db.rpc('erase_expired_reporter_fixes').abortSignal(shutdown.signal),
+      db.rpc('erase_expired_responder_locations').abortSignal(shutdown.signal),
+    ])
+      .then(results=>{if(results.some(({error})=>error&&error.code!=='PGRST202')&&!shutdown.signal.aborted)console.error('Expired location cleanup unavailable');})
+      .catch(()=>{}).finally(()=>{locationCleanup=null;});
+   }
    if(Date.now()>=nextPulse){
     nextPulse=Date.now()+30_000;
     try {
-     const {error}=await db.rpc('note_worker_pulse',{p_worker:workerId,p_configured:provider.configured});
+     const {error}=await db.rpc('note_worker_readiness',{p_worker:workerId,p_configured:provider.configured,
+       p_ai_limit:effectiveAiLimit(process.env),p_rpm:settings.rpm,p_concurrency:settings.concurrency});
      if(error) throw Error('Pulse unavailable.');
      if(pulseFailed) logEvent('pulse_recovered');
      pulseFailed=false;
@@ -87,6 +126,7 @@ export async function runWorker(){
    await wait(500*2**queueFailures,shutdown.signal).catch(()=>{});
   }
  }finally{
+  shutdown.abort();await Promise.allSettled([weather,locationCleanup,mediaCleanup]);
   await Promise.allSettled([...active]);
   process.removeListener('SIGINT',stop);process.removeListener('SIGTERM',stop);
   logEvent('worker_stopped');

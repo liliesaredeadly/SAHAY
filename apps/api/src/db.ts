@@ -5,15 +5,23 @@ import { join } from 'node:path';
 import pg, { type PoolClient } from 'pg';
 
 type Row = Record<string, any>;
+type DatabaseContext = {client?: PoolClient; sqliteLocked?: boolean; connectionError?: Error};
 export class Database {
   kind: 'sqlite' | 'postgres';
   private sqlite?: DatabaseSync;
   private pool?: pg.Pool;
-  private context = new AsyncLocalStorage<{client?: PoolClient; sqliteLocked?: boolean}>();
+  private context = new AsyncLocalStorage<DatabaseContext>();
   private gate: Promise<void> = Promise.resolve();
   constructor(options: {file?: string; url?: string}) {
     this.kind = options.url ? 'postgres' : 'sqlite';
-    if (options.url) this.pool = new pg.Pool({connectionString: options.url, max: 8, connectionTimeoutMillis: 5000});
+    if (options.url) {
+      this.pool = new pg.Pool({connectionString: options.url, max: 8, connectionTimeoutMillis: 5000,
+        // Cancel work on PostgreSQL itself; a client-only timeout leaves queries running.
+        statement_timeout: 10000, query_timeout: 12000, idle_in_transaction_session_timeout: 15000});
+      // pg discards failed idle clients before emitting this event. Never log its
+      // error object, which can contain SQL, connection details or source values.
+      this.pool.on('error',()=>console.error(JSON.stringify({event:'reference_database_idle_failure'})));
+    }
     else { this.sqlite = new DatabaseSync(options.file!); this.sqlite.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;'); }
   }
   private async locked<T>(fn: () => Promise<T>): Promise<T> {
@@ -29,16 +37,34 @@ export class Database {
     statement.run(...params); return [];
   }
   async q(sql:string,values:unknown[]=[]):Promise<Row[]> {
-    if(this.pool) return (await (this.context.getStore()?.client??this.pool).query(sql,values)).rows;
-    if(this.context.getStore()?.sqliteLocked) return this.sqliteQuery(sql,values);
+    const context=this.context.getStore();
+    if(context?.connectionError)throw context.connectionError;
+    if(this.pool) return (await (context?.client??this.pool).query(sql,values)).rows;
+    if(context?.sqliteLocked) return this.sqliteQuery(sql,values);
     return this.locked(async()=>this.sqliteQuery(sql,values));
   }
   async tx<T>(fn:()=>Promise<T>):Promise<T> {
     if(this.context.getStore()) return fn();
     if(this.pool) {
       const client=await this.pool.connect();
-      try { await client.query('BEGIN'); const result=await this.context.run({client},fn); await client.query('COMMIT'); return result; }
-      catch(error){ await client.query('ROLLBACK'); throw error; } finally {client.release();}
+      const context:DatabaseContext={client};
+      const failed=(error:Error)=>{context.connectionError??=error;};
+      client.on('error',failed);
+      let discard=false;
+      try {
+        await client.query('BEGIN');
+        const result=await this.context.run(context,fn);
+        if(context.connectionError)throw context.connectionError;
+        await client.query('COMMIT');
+        return result;
+      } catch(error) {
+        if(context.connectionError)discard=true;
+        else try {await client.query('ROLLBACK');}catch{discard=true;}
+        throw error;
+      } finally {
+        client.removeListener('error',failed);
+        client.release(discard||Boolean(context.connectionError));
+      }
     }
     return this.locked(()=>this.context.run({sqliteLocked:true},async()=>{
       this.sqlite!.exec('BEGIN IMMEDIATE');

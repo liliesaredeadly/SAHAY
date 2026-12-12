@@ -59,7 +59,7 @@ export class Store {
     if(!rows[0])throw new AppError('NOT_FOUND','Report not found.',404);return parse(rows[0]);
   }
   private async currentJob(job:Job,lock=false):Promise<boolean>{
-    const rows=await this.db.q("SELECT id FROM jobs WHERE id=$1 AND report_id=$2 AND session_id=$3 AND state='processing' AND attempts=$4"+(lock&&this.kind==='postgres'?' FOR UPDATE':''),[job.id,job.reportId,job.sessionId,job.attempts]);
+    const rows=await this.db.q("SELECT id FROM jobs WHERE id=$1 AND report_id=$2 AND session_id=$3 AND state='processing' AND attempts=$4 AND lease_until>$5"+(lock&&this.kind==='postgres'?' FOR UPDATE':''),[job.id,job.reportId,job.sessionId,job.attempts,Date.now()]);
     return rows.length>0;
   }
   async isJobCurrent(job:Job):Promise<boolean>{return this.currentJob(job);}
@@ -122,18 +122,20 @@ export class Store {
     });
   }
   async pendingJobs(limit=30){return this.db.q("SELECT id,attempts FROM jobs WHERE (state='pending' AND available_at<=$1) OR (state='processing' AND lease_until<$1) ORDER BY available_at LIMIT "+Math.min(100,limit),[Date.now()]);}
-  async heartbeatJob(id:string,attempt:number){await this.db.q("UPDATE jobs SET lease_until=$1 WHERE id=$2 AND attempts=$3 AND state='processing'",[Date.now()+120000,id,attempt]);}
-  async reserveAiCall(limit:number){
+  async heartbeatJob(id:string,attempt:number):Promise<boolean>{const time=Date.now();const rows=await this.db.q("UPDATE jobs SET lease_until=$1 WHERE id=$2 AND attempts=$3 AND state='processing' AND lease_until>$4 RETURNING id",[time+120000,id,attempt,time]);return rows.length>0;}
+  async reserveAiCall(limit:number,job:Job){
     return this.db.tx(async()=>{
+      if(!await this.currentJob(job,true))throw new AppError('CLAIM_EXPIRED','The processing claim has expired.',409);
+      if(!Number.isSafeInteger(limit)||limit<1||limit>25)throw new AppError('AI_BUDGET_LIMIT','Configure an explicit AI limit within the approved ceiling. Manual review remains available.',429);
       await this.db.q("INSERT INTO usage_counters(id,count) VALUES('ai_calls',0) ON CONFLICT(id) DO NOTHING");
       const rows=await this.db.q("SELECT count FROM usage_counters WHERE id='ai_calls'"+(this.kind==='postgres'?' FOR UPDATE':''));
       if(Number(rows[0].count)>=limit)throw new AppError('AI_BUDGET_LIMIT','The configured AI call limit has been reached. Manual review remains available.',429);
       await this.db.q("UPDATE usage_counters SET count=count+1 WHERE id='ai_calls'");return Number(rows[0].count)+1;
     });
   }
-  async completeJob(id:string,attempt?:number):Promise<boolean>{const rows=await this.db.q("UPDATE jobs SET state='done',lease_until=0 WHERE id=$1"+(attempt===undefined?'':" AND attempts=$2 AND state='processing'")+' RETURNING id',attempt===undefined?[id]:[id,attempt]);return rows.length>0;}
-  async retryJob(id:string,delayMs:number,error:string,attempt?:number):Promise<boolean>{const rows=await this.db.q("UPDATE jobs SET state='pending',available_at=$1,lease_until=0,last_error=$2 WHERE id=$3"+(attempt===undefined?'':" AND attempts=$4 AND state='processing'")+' RETURNING id',attempt===undefined?[Date.now()+delayMs,error,id]:[Date.now()+delayMs,error,id,attempt]);return rows.length>0;}
-  async deadJob(id:string,error:string,attempt?:number):Promise<boolean>{const rows=await this.db.q("UPDATE jobs SET state='failed',lease_until=0,last_error=$1 WHERE id=$2"+(attempt===undefined?'':" AND attempts=$3 AND state='processing'")+' RETURNING id',attempt===undefined?[error,id]:[error,id,attempt]);return rows.length>0;}
+  async completeJob(id:string,attempt:number):Promise<boolean>{const rows=await this.db.q("UPDATE jobs SET state='done',lease_until=0 WHERE id=$1 AND attempts=$2 AND state='processing' AND lease_until>$3 RETURNING id",[id,attempt,Date.now()]);return rows.length>0;}
+  async retryJob(id:string,delayMs:number,error:string,attempt:number):Promise<boolean>{const time=Date.now();const rows=await this.db.q("UPDATE jobs SET state='pending',available_at=$1,lease_until=0,last_error=$2 WHERE id=$3 AND attempts=$4 AND state='processing' AND lease_until>$5 RETURNING id",[time+delayMs,error,id,attempt,time]);return rows.length>0;}
+  async deadJob(id:string,error:string,attempt:number):Promise<boolean>{const rows=await this.db.q("UPDATE jobs SET state='failed',lease_until=0,last_error=$1 WHERE id=$2 AND attempts=$3 AND state='processing' AND lease_until>$4 RETURNING id",[error,id,attempt,Date.now()]);return rows.length>0;}
   async retryReport(sessionId:string,id:string,version:number){
     return this.db.tx(async()=>{const report=await this.lockedReport(sessionId,id);if(report.version!==version)throw new AppError('VERSION_CONFLICT','Reload the changed report before retrying.',409);if(report.processingStatus==='processing'||report.processingStatus==='queued')return report;
       report.processingStatus='queued';report.processingError=null;await this.persist(sessionId,report);await this.db.q("UPDATE jobs SET state='pending',retry_count=0,available_at=0,lease_until=0 WHERE session_id=$1 AND report_id=$2",[sessionId,id]);return report;});

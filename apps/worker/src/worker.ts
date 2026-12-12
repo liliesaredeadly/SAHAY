@@ -3,6 +3,9 @@ import { join } from 'node:path';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { findDuplicateCandidates, runPipeline } from '../../../packages/core/src/pipeline';
+import { ConfigError } from '../../../packages/core/src/provider';
+import { AppError } from '../../api/src/errors';
+import { isRetryableWorkError } from '../../../lib/operations/retryable';
 import type { Store, Job } from '../../api/src/store';
 import type { Storage } from '../../api/src/storage';
 import { normalizeVideo, MAX_VIDEO_BYTES } from '../../api/src/media';
@@ -13,9 +16,11 @@ export async function startWorker({store,storage,config}:{store:Store;storage:St
   let queue:Queue|undefined,redisWorker:Worker|undefined;
   const running=new Set<Promise<void>>();
   const localStarts:number[]=[];
-  const requestsPerMinute=Math.max(1,Number(process.env.AI_RPM||12));
+  const {aiRequestsPerMinute:requestsPerMinute}=config;
   async function processJob(job:Job){
-    const heartbeat=setInterval(()=>store.heartbeatJob(job.id,job.attempts).catch(()=>{}),30000);heartbeat.unref();
+    const controller=new AbortController();
+    const fence=()=>controller.abort();
+    const heartbeat=setInterval(()=>{void store.heartbeatJob(job.id,job.attempts).then(current=>{if(current!==true)fence();},fence);},30000);heartbeat.unref();
     try{
       let report=await store.getReport(job.sessionId,job.reportId);
       if(!report||report.verificationStatus==='rejected'){await store.completeJob(job.id,job.attempts);return;}
@@ -35,13 +40,14 @@ export async function startWorker({store,storage,config}:{store:Store;storage:St
           await storage.delete(keys.rawKey).catch(()=>{});
         }catch(error){
           if(readyKey&&!adopted)await storage.delete(readyKey).catch(()=>{});
-          const message=error instanceof Error?error.message:'The video could not be validated.';
-          await store.updateMedia(job.sessionId,job.reportId,{...report.media,status:'rejected',url:null,error:message},undefined,job);
+          if (!isRetryableWorkError(error)) {
+            await store.updateMedia(job.sessionId,job.reportId,{...report.media,status:'rejected',url:null,error:'The video could not be validated.'},undefined,job);
+          }
           throw error;
         }finally{await input.cleanup();await rm(output,{force:true}).catch(()=>{});}
         report=(await store.getReport(job.sessionId,job.reportId))!;keys=await store.rawMedia(job.sessionId,job.reportId);
       }
-      if(!config.provider.configured){await store.failReport(job.sessionId,job.reportId,'Meta AI is not configured. Manual review remains available.',job);await store.deadJob(job.id,'not_configured',job.attempts);return;}
+      if(!config.provider.configured)throw new ConfigError('NOT_CONFIGURED','Meta AI is not configured.');
       if(report.media?.status==='rejected')throw Error('This video was rejected by validation. Submit a valid clip.');
       let video:{dataUrl:string;durationSeconds:number}|undefined;
       let materialized:{path:string;cleanup:()=>Promise<void>}|undefined;
@@ -51,11 +57,13 @@ export async function startWorker({store,storage,config}:{store:Store;storage:St
           const bytes=await readFile(materializedClip.path);if(bytes.length>MAX_VIDEO_BYTES)throw Error('Video exceeds the analysis limit.');
           video={dataUrl:'data:video/mp4;base64,'+bytes.toString('base64'),durationSeconds:report.media.durationSeconds!};
         }
-        if(!await store.isJobCurrent(job))return;
-        await store.reserveAiCall(config.maxAiCalls);
-        if(!await store.isJobCurrent(job))return;
+        if(controller.signal.aborted||!await store.isJobCurrent(job))return;
+        await store.reserveAiCall(config.maxAiCalls,job);
+        if(controller.signal.aborted||!await store.isJobCurrent(job))return;
         const source=report.message+(report.reportedLocation?'\nReported location: '+report.reportedLocation:'');
-        const result=await runPipeline({message:source,video},config.provider);
+        const provider={...config.provider,generate:(input:Parameters<typeof config.provider.generate>[0])=>config.provider.generate({...input,signal:controller.signal})};
+        const result=await runPipeline({message:source,video},provider);
+        if(controller.signal.aborted)return;
         if(!await store.applyPipeline(job.sessionId,job.reportId,result,job))return;
         const latest=(await store.getReport(job.sessionId,job.reportId))!;
         const reports=(await store.listReports(job.sessionId,{limit:100})).reports;
@@ -63,15 +71,37 @@ export async function startWorker({store,storage,config}:{store:Store;storage:St
         await store.completeJob(job.id,job.attempts);failures=0;
       }finally{await materialized?.cleanup();}
     }catch(error){
-      const typed=error as {code?:string;retryable?:boolean;status?:number;message?:string};
-      const transient=typed.retryable===true;
-      // Only application/provider errors carry approved safe text.
-      const safe=typed.code&&typeof typed.message==='string'?typed.message:'Analysis could not complete. Manual review remains available.';
-      if(transient&&job.retryCount<3&&!closing){failures++;if(failures>=3)circuitUntil=Date.now()+30000;await store.retryJob(job.id,Math.min(60000,2000*2**job.retryCount),safe,job.attempts);}
-      else{await store.failReport(job.sessionId,job.reportId,safe,job).catch(()=>{});await store.deadJob(job.id,safe,job.attempts);}
-    }finally{clearInterval(heartbeat);}
+      if(controller.signal.aborted||error instanceof AppError&&error.code==='CLAIM_EXPIRED')return;
+      const transient = isRetryableWorkError(error);
+      const unconfigured = error instanceof ConfigError && error.code === 'NOT_CONFIGURED';
+      let safe = 'Analysis could not complete. Manual review remains available.';
+      if (unconfigured) safe = 'Meta AI is not configured. Manual review remains available.';
+      if (error instanceof AppError && error.code === 'AI_BUDGET_LIMIT') {
+        safe = 'The configured AI call limit has been reached. Manual review remains available.';
+      }
+      if (transient && job.retryCount < 3 && !closing) {
+        failures++;
+        if (failures >= 3) circuitUntil = Date.now() + 30000;
+        await store.retryJob(job.id, Math.min(60000, 2000 * 2 ** job.retryCount), safe, job.attempts);
+      } else if (await store.failReport(job.sessionId, job.reportId, safe, job)) {
+        await store.deadJob(job.id, unconfigured ? 'not_configured' : safe, job.attempts);
+      }
+    }finally{clearInterval(heartbeat);controller.abort();}
   }
-  function launch(job:Job){active++;const promise=processJob(job).finally(()=>{active--;running.delete(promise);});running.add(promise);}
+  let nextWriteErrorLog = 0;
+  function launch(job: Job) {
+    active++;
+    const promise = processJob(job).catch(() => {
+      if (Date.now() >= nextWriteErrorLog) {
+        nextWriteErrorLog = Date.now() + 30_000;
+        console.error('Worker job state could not be saved. The queue will recover the lease.');
+      }
+    }).finally(() => {
+      active--;
+      running.delete(promise);
+    });
+    running.add(promise);
+  }
   const connection=config.redisUrl?(()=>{const url=new URL(config.redisUrl!);return {host:url.hostname,port:Number(url.port)||6379,password:url.password?decodeURIComponent(url.password):undefined,username:url.username?decodeURIComponent(url.username):undefined,db:Number(url.pathname.slice(1))||0,...(url.protocol==='rediss:'?{tls:{}}:{}),maxRetriesPerRequest:null};})():undefined;
   if(connection){
     queue=new Queue('sahay-analysis',{connection});

@@ -6,6 +6,8 @@ import ffmpeg from '@ffmpeg-installer/ffmpeg';
 import ffprobe from 'ffprobe-static';
 import sharp from 'sharp';
 import {normalizeVideo,probeVideo} from '../../apps/api/src/media';
+import {measurePacketTiming, packetTimingArgs} from './packet-timing';
+import {AUDIO_DURATION_LIMIT} from './limits';
 
 export interface ProcessedAttachment {path:string;mime:string;bytes:number;durationSeconds:number|null;frames:Array<{dataUrl:string;atSeconds:number|null}>;audioPath:string|null;hasAudio?:boolean;}
 export interface AttachmentOptions {alreadyProcessed?:boolean;maxFrames?:number;extractAudio?:boolean;}
@@ -35,15 +37,24 @@ async function header(path:string){
 }
 function audioMagic(h:Buffer){return h.subarray(0,4).toString()==='RIFF'&&h.subarray(8,12).toString()==='WAVE'||h.subarray(0,4).toString()==='OggS'||h.subarray(0,3).toString()==='ID3'||h[0]===0xff&&(h[1]&0xe0)===0xe0||h.subarray(0,4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3]))||h.subarray(4,8).toString()==='ftyp';}
 async function audioProbe(path:string){
- let result:{streams?:Array<{codec_type?:string;codec_name?:string;channels?:number;sample_rate?:string}>;format?:{duration?:string}};
- try{result=JSON.parse(await binary(ffprobe.path,['-v','error','-protocol_whitelist','file,pipe','-show_streams','-show_format','-of','json',path],15_000));}
+ let result:{streams?:Array<{codec_type?:string;codec_name?:string;channels?:number;sample_rate?:string}>;format?:{duration?:string;format_name?:string}};
+ const args=['-v','error','-protocol_whitelist','file,pipe'];
+ let duration:number;
+ try{
+  result=JSON.parse(await binary(ffprobe.path,[...args,'-show_streams','-show_format','-of','json',path],15_000));
+  duration=Number(result.format?.duration);
+  if((!Number.isFinite(duration)||duration<=0)&&result.format?.format_name?.split(',').includes('webm')){
+   const timing=await binary(ffprobe.path,[...args,...packetTimingArgs,path],15_000);
+   duration=measurePacketTiming(timing).duration;
+  }
+ }
  catch(error){if(error instanceof MediaProcessingError&&error.retryable)throw error;throw new MediaProcessingError('The audio could not be decoded.');}
- const duration=Number(result.format?.duration),streams=result.streams??[];
- if(!Array.isArray(streams)||!streams.some(stream=>stream.codec_type==='audio')||streams.some(stream=>stream.codec_type==='video')||!Number.isFinite(duration)||duration<=0||duration>60.25)throw new MediaProcessingError('Voice recordings must contain audio only and be at most 60 seconds.');
+ const streams=result.streams??[];
+  if(!Array.isArray(streams)||!streams.some(stream=>stream.codec_type==='audio')||streams.some(stream=>stream.codec_type==='video')||!Number.isFinite(duration)||duration<=0||duration>AUDIO_DURATION_LIMIT)throw new MediaProcessingError('Voice recordings must contain audio only and be at most 60 seconds, allowing 0.25 seconds for container timing.');
  return {duration,streams};
 }
 async function audioToWav(input:string,output:string){
- await binary(ffmpeg.path,[...ffbase,'-i',input,'-map','0:a:0','-vn','-sn','-dn','-map_metadata','-1','-ac','1','-ar','16000','-c:a','pcm_s16le','-t','60.25','-fs',String(4*1024*1024),output]);
+  await binary(ffmpeg.path,[...ffbase,'-i',input,'-map','0:a:0','-vn','-sn','-dn','-map_metadata','-1','-ac','1','-ar','16000','-c:a','pcm_s16le','-t',String(AUDIO_DURATION_LIMIT),'-fs',String(4*1024*1024),output]);
  const validated=await audioProbe(output),bytes=(await stat(output)).size;
  if(bytes<=44||bytes>4*1024*1024||validated.streams.some(stream=>stream.codec_type==='audio'&&(stream.codec_name!=='pcm_s16le'||stream.channels!==1||stream.sample_rate!=='16000')))throw new MediaProcessingError('The audio could not be normalized.');
  return validated.duration;

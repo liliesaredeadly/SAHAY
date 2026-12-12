@@ -1,0 +1,76 @@
+.rescue-editor, .rescue-tracking, .rescue-tasks {min-width: 0; max-width: 100%;}
+.rescue-tasks-page {display: grid; width: min(100%, 48rem); gap: 1.1rem; margin-block: 1.25rem;}
+.rescue-tasks-page > header {display: grid; gap: .4rem;}
+.rescue-tasks-page > header h1 {margin: 0; font-size: clamp(1.5rem, 4vw, 2rem); line-height: 1.15; letter-spacing: -.035em;}
+.rescue-tasks-page > header p {margin: 0; font-size: .95rem; line-height: 1.55;}
+.citizen-main .rescue-tasks-page > header h1 {color: #20352a; font-family: Georgia, serif; font-size: clamp(2rem, 5vw, 3.3rem);}
+.citizen-main .rescue-tracking {color-scheme: light; color: #263b2f; background: #fbfcf7;}
+.citizen-main .rescue-tracking :is(.ui-input,.select-input) {color: #20352a; background: #fffefa; border-color: #a6b5a7;}
+.citizen-main .rescue-tracking .ui-button-primary {background: #245f45; color: #fff; border-color: #245f45;}
+.rescue-tracking, .rescue-tasks {display: grid; gap: .95rem; font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere;}
+.rescue-tracking {
+  --rescue-line: color-mix(in srgb, currentColor 22%, transparent);
+  padding: clamp(.75rem, 3vw, 1.2rem);
+  border: 1px solid var(--rescue-line);
+  border-radius: .9rem;
+  background: color-mix(in srgb, currentColor 3%, transparent);
+}
+.rescue-editor {margin-block: .75rem;}
+.rescue-editor .rescue-tracking {margin-top: .65rem;}
+.rescue-tracking p, .rescue-tracking h3, .rescue-tracking h4, .rescue-tracking form {margin: 0;}
+.rescue-tracking h3 {font-size: 1.15rem; line-height: 1.3;}
+.rescue-tracking h4 {display: flex; align-items: center; gap: .45rem; font-size: .92rem;}
+.rescue-tracking h4 svg {width: 1rem; height: 1rem; flex-shrink: 0;}
+.rescue-tracking small, .rescue-task small {font-size: .78rem;}
+.rescue-heading {display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .7rem;}
+.rescue-heading > div {flex: 1 1 7rem;}
+.rescue-heading small {display: block; margin-bottom: .12rem;}
+.rescue-symbol {display: grid; width: 2.6rem; height: 2.6rem; place-items: center; border: 1px solid var(--rescue-line); border-radius: 50%;}
+.rescue-symbol svg {width: 1.15rem; height: 1.15rem;}
+.rescue-status {padding: .2rem .55rem; border: 1px solid var(--rescue-line); border-radius: 2rem; font-weight: 650; font-size: .78rem;}
+.rescue-locations {border-block: 1px solid var(--rescue-line);}
+.rescue-location-row {display: grid; grid-template-columns: minmax(6rem,.65fr) minmax(0,1.35fr); align-items: baseline; gap: .2rem .7rem; padding-block: .65rem;}
+.rescue-location-row + .rescue-location-row {border-top: 1px solid var(--rescue-line);}
+.rescue-fix {display: grid; justify-items: start; gap: .12rem; font-variant-numeric: tabular-nums;}
+.rescue-freshness {display: inline-flex; align-items: center; gap: .4rem; font-weight: 650;}
+.rescue-freshness::before {content: ''; width: .5rem; height: .5rem; border-radius: 50%; background: #329773;}
+.rescue-freshness.is-delayed::before {background: #c98f35;}
+.rescue-section, .rescue-map-section, .rescue-form {display: grid; min-width: 0; gap: .55rem;}
+.rescue-section > button, .rescue-map-section > button {justify-self: start;}
+.rescue-form {border-top: 1px solid var(--rescue-line); padding-top: 1rem;}
+.rescue-form label, .rescue-status-form label {display: grid; min-width: 0; gap: .25rem; font-size: .85rem; font-weight: 600;}
+.rescue-form .rescue-confirm {display: flex; align-items: center; gap: .5rem; min-height: 2.75rem;}
+.rescue-confirm input {width: 1rem; height: 1rem;}
+.rescue-status-form, .rescue-actions, .rescue-map-tools {display: flex; align-items: flex-end; flex-wrap: wrap; gap: .5rem;}
+.rescue-status-form label {flex: 1 1 8rem;}
+.rescue-tracking .ui-button, .rescue-toggle, .rescue-task, .rescue-link, .rescue-map-tools button, .rescue-map-error button {
+  min-height: 2.75rem; max-width: 100%; white-space: normal; font-family: inherit; cursor: pointer;
+}
+.rescue-tracking .ui-button-outline {background: transparent; color: inherit; border-color: var(--rescue-line);}
+.rescue-tracking button:disabled {opacity: .55; cursor: default;}
+.rescue-toggle, .rescue-task, .rescue-map-tools button, .rescue-map-error button {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .45rem .75rem;
+  border: 1px solid color-mix(in srgb, currentColor 32%, transparent); border-radius: .55rem;
+  background: transparent; color: inherit; font-size: .85rem; font-weight: 600;
+}
+.rescue-toggle svg, .rescue-task svg {width: 1rem; height: 1rem; flex-shrink: 0;}
+.rescue-toggle[aria-expanded=true] svg, .rescue-task[aria-expanded=true] svg {transform: rotate(180deg);}
+.rescue-task-list {display: grid; gap: .5rem;}
+.rescue-task {width: 100%; text-align: left; padding: .7rem .9rem;}
+.rescue-task span, .rescue-map {display: grid; min-width: 0; gap: .3rem;}
+.rescue-task small {font-weight: 400;}
+.rescue-task[aria-expanded=true], .rescue-map-tools button[aria-pressed=true] {background: color-mix(in srgb, currentColor 9%, transparent); border-color: currentColor;}
+.rescue-tracking .rescue-synthetic {font-size: .78rem; font-weight: 650;}
+.rescue-notice {padding-inline-start: .7rem; border-inline-start: 3px solid currentColor;}
+.rescue-link {background: transparent; padding: .25rem .1rem; color: inherit; border: 0; text-decoration: underline; text-underline-offset: .2rem;}
+.rescue-map {gap: .6rem;}
+.rescue-map .leaflet-container {width: 100%; height: clamp(15rem, 42vh, 22rem); border-radius: .65rem; isolation: isolate; background: #dce4de; color-scheme: light;}
+.rescue-map .leaflet-overlay-pane > svg {width: auto; height: auto; max-width: none; max-height: none;}
+.rescue-map .leaflet-tooltip {width: max-content; max-width: min(13rem, 55vw); overflow-wrap: anywhere; white-space: normal; color: #213323; font: 600 .78rem/1.35 system-ui, sans-serif;}
+.rescue-map-error {display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .75rem;}
+.rescue-map-error span {flex: 1 1 12rem;}
+.rescue-tracking :focus-visible, .rescue-editor > button:focus-visible, .rescue-task:focus-visible {outline: 3px solid currentColor; outline-offset: 2px;}
+@media(max-width: 480px) {
+  .rescue-location-row {grid-template-columns: minmax(0,1fr);}
+  .rescue-tracking .select-input, .rescue-tracking .ui-input {font-size: 1rem;}
+}

@@ -38,6 +38,10 @@
 .queueEntry { display:grid; gap:1px; overflow-wrap:anywhere; }
 .queueEntry strong { font-size:14px; line-height:1.25; }
 .queueEntry small { color:#c2d2c2; }
+.queueStatus { display:flex; align-items:center; flex-wrap:wrap; gap:3px 8px; margin-top:3px; color:#dae6d8; font-size:11px; }
+.queuePriority { border-radius:4px; padding:2px 6px; background:#e7eae3; color:#394338; font-weight:650; }
+.queuePriority:is([data-rank="0"],[data-rank="1"]) { background:#ffe5d9; color:#8f2213; }
+.queuePriority[data-rank="2"] { background:#ffeac1; color:#764502; }
 .reader { padding:14px; }
 .readerControls { gap:6px; margin-bottom:10px; color:#edf0e8; }
 .readerControls span { margin-right:auto; }

@@ -1,0 +1,2 @@
+'use client';
+export default function GlobalError({retry}:{error:unknown;retry:()=>void}){return <html lang="en"><body><main style={{maxWidth:640,margin:'15vh auto',padding:24,fontFamily:'system-ui'}}><h1>SAHAY could not open this page.</h1><p>Check your connection and try again. Saved reports and decisions are preserved.</p><button type="button" onClick={()=>retry()}>Try again</button> <a href="/">Return home</a></main></body></html>;}

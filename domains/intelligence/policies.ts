@@ -2,7 +2,13 @@ import type { DisasterDomain, Evidence, NeedDomain, Severity, Urgency } from '..
 import type { ClassifiedNeed } from './types';
 
 export const HISTORICAL = /\b(?:yesterday|last\s+(?:night|week|month|year)|previously|earlier|drill|simulation|hypothetical|pretend|he said|she said|quoted|if|might|would|could become|is anyone|are any people|what if|agar|jodi)\b|बीते|अभ्यास|अगर|यदि|গতকাল|মহড়া|যদি/i;
-export const SCENARIO = /\b(?:drill|simulation|hypothetical|pretend)\b|मॉक\s*ड्रिल|अभ्यास|মহড়া/i;
+export const SCENARIO = /\b(?:drill|simulation|hypothetical|pretend|prank|just kidding|mohora|mahara|mazaak|mazak)\b|मॉक\s*ड्रिल|अभ्यास|मज़ाक|मजाक|মহড়া|মজা\s*কর/i;
+/** An active exercise scopes its following claims; past/negated mentions do not veto a real current clause. */
+export function hasActiveScenario(source:string):boolean{
+ return sourceClauses(source).some(clause=>SCENARIO.test(clause)&&
+  !/\b(?:yesterday|earlier|previously|last\s+(?:night|week|month|year)|gotokal|goto kal|tomorrow|next\s+(?:week|month)|will be|kal\b.*\b(?:tha|thi|the|hoga))\b|बीते|\b(?:tha|thi|chhilo)\b|था|थी|थे|होगा|গতকাল|ছিল|আগামী/i.test(clause)&&
+  !/\b(?:not\s+(?:a\s+)?(?:drill|simulation|prank)|no\s+(?:drill|simulation|prank)|(?:drill|mohora|mazaak|mazak)\s+(?:nahi|nahin|noy|noi))\b|(?:अभ्यास|ड्रिल|मज़ाक|मजाक)\s*(?:नहीं|नही)|(?:মহড়া|মজা)\s*(?:নয়|নয়|নই)/i.test(clause));
+}
 const NEGATED = /\b(?:no one|nobody)\s+(?:(?:is|are|was|were)\s+)?(?:trapped|stranded|stuck)|\b(?:not|no|without|don't)\b.{0,40}\b(?:need|help|required|rescue|boat|injur\w*)\b|\bno\s+(?:injur\w*|danger)\b|घायल\s+नहीं|फंसे\s+नहीं|আহত\s+নয়/i;
 const SAFE = /\b(?:safe(?:\s+now)?|non[- ]?urgent|no present danger|no danger)\b|सुरक्षित|নিরাপদ/i;
 const TRAPPED = /\b(?:trapped|stranded|stuck|fanse|phase|fase|phanse|fasse|atke|atka|aatke)\b|फंस|फँस|আটকে|আটকা/i;

@@ -37,3 +37,12 @@ it('never fetches operational telemetry in a synthetic demo',async()=>{
  expect(screen.getByRole('heading',{name:'Synthetic demo'})).toBeVisible();
  await waitFor(()=>expect(request).not.toHaveBeenCalled());
 });
+it('shows the observed exhausted budget and unknown unchecked services honestly',async()=>{
+ request.mockResolvedValue({...sample,reservedCalls:25,readiness:{budget:{limit:25,remaining:0,exhausted:true,consistent:true,configuredWorkers:1},
+  oldestPendingAt:null,oldestWaitingUploadAt:null,services:[{service:'storage',status:'unknown',checkedAt:null,code:null,successes:0,failures:0}]}});
+ render(<SystemStatus/>);
+ expect(await screen.findByRole('alert')).toHaveTextContent('AI allowance exhausted');
+ expect(screen.getByText(/25 of 25 shared calls/)).toBeVisible();
+ expect(screen.getByText('unknown')).toBeVisible();
+ expect(screen.getByText(/No request observed/)).toBeVisible();
+});

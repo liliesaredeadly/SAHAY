@@ -12,4 +12,4 @@ COPY lib ./lib
 COPY types ./types
 COPY tsconfig.json ./
 USER node
-CMD ["npm", "run", "worker"]
+CMD ["node", "--import", "tsx", "services/worker.ts"]

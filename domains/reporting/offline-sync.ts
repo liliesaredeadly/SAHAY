@@ -1,4 +1,4 @@
-import {errorMessage, request} from '../../hooks/api';
+import {ApiError,errorMessage, request} from '../../hooks/api';
 import {uploadAttachment} from '../media/uploads';
 import {checkpoint, claimLease, finishOffline, pendingFile, pendingFor, releaseLease, type SyncLease} from './offline-store';
 
@@ -15,7 +15,7 @@ export async function syncOffline(
             body:JSON.stringify({...entry.source, channel:'web', idempotencyKey:entry.id}),
           });
           if (typeof data.report_id !== 'string' || !data.report_id) throw new Error('The server did not return a report receipt.');
-          const next = {...entry, reportId:data.report_id, error:undefined};
+          const next = {...entry, reportId:data.report_id, error:undefined,errorStatus:undefined};
           await checkpoint(next,undefined,lease);
           entry = next;
           changed();
@@ -25,7 +25,7 @@ export async function syncOffline(
           const file = await pendingFile(entry,key);
           if (!file) throw new Error('The saved attachment is missing from device storage.');
           await uploadAttachment(file,entry.reportId!,undefined,signal,{owner,key});
-          const next = {...entry, remaining:entry.remaining.filter(item => item !== key), error:undefined};
+          const next = {...entry, remaining:entry.remaining.filter(item => item !== key), error:undefined,errorStatus:undefined};
           await checkpoint(next,key,lease);
           entry = next;
           changed();
@@ -34,7 +34,7 @@ export async function syncOffline(
         changed(entry.reportId);
       } catch (error) {
         if (signal.aborted) break;
-        await checkpoint({...entry, error:errorMessage(error)},undefined,lease);
+        await checkpoint({...entry, error:errorMessage(error),errorStatus:error instanceof ApiError?error.status:undefined},undefined,lease);
         changed();
       }
     }

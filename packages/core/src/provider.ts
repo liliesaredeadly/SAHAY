@@ -1,4 +1,5 @@
 import type { AIProvider, ProviderInput, ProviderResponse, ProviderUsage } from './types.ts';
+import {boundedJson,ResponseTooLarge} from './response.ts';
 
 export interface ProviderConfig {
   provider?: 'meta' | 'llama' | 'gemini';
@@ -224,8 +225,11 @@ export function createProvider(config: ProviderConfig = {}): AIProvider {
           throw new ProviderError('UPSTREAM_ERROR', 'The AI provider could not complete this analysis.', retryable, response.status);
         }
         let payload: unknown;
-        try { payload = await response.json(); }
-        catch { throw invalidResponse(); }
+        try { payload = await boundedJson(response,1_048_576,controller.signal); }
+        catch(error) {
+          if(error instanceof ResponseTooLarge)throw new ProviderError('RESPONSE_TOO_LARGE','The AI response exceeded its byte limit. Manual review is available.',false);
+          throw invalidResponse();
+        }
         const decoded = name === 'gemini' ? decodeGemini(payload) : decodeResponse(payload, legacy);
         const version = 'model' in decoded && typeof decoded.model === 'string' && decoded.model ? decoded.model : model;
         const reportedModel = isObject(payload) ? (name === 'gemini' ? payload.modelVersion : payload.model) : null;

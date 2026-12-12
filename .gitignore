@@ -1,10 +1,13 @@
 .superpowers/
 node_modules/
+.runtime-eval/
 .env
 .env.*
 !.env.example
 __pycache__/
 .data/
+/supabase/.temp/
+public/offline-capture.js
 dist/
 coverage/
 test-results/

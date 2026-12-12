@@ -6,7 +6,7 @@ import type {Incident, MediaAsset} from '../types/domain';
 import {formatTime} from '../lib/dates';
 import {queueRank, urgencyRank} from '../hooks/incident-feed';
 import {request} from '../hooks/api';
-import {humanise, needNames} from './domain-format';
+import {humanise, incidentLocationLabel, needNames, queuePriorityLabel} from './domain-format';
 import {lifecycleLabels} from '../domains/review/lifecycle';
 import {MediaAttachment} from './media-attachment';
 import {Modal} from './modal';
@@ -16,7 +16,6 @@ const trainingScenes: Record<string, {photo: string; clip?: string}> = {
   'demo-report-1': {photo: '/field/river.webp', clip: '/field/river-study.mp4'},
   'demo-report-3': {photo: '/field/first-aid.webp'},
 };
-const priority = ['Critical · Immediate danger', 'Critical', 'High', 'Medium', 'Low', 'Unassessed'];
 
 export function IncidentCard({incident, demo = false, lead = false, onReview}: {
   incident: Incident; demo?: boolean; lead?: boolean; onReview: () => void;
@@ -49,7 +48,7 @@ export function IncidentCard({incident, demo = false, lead = false, onReview}: {
   const rank = queueRank(incident);
   const drivingNeed = rank < urgencyRank(incident.severity)
     ? incident.needs.find(need => need.status !== 'RESOLVED' && urgencyRank(need.urgency) === rank) : undefined;
-  const place = (incident.locationVerified ? incident.reportedLocation : source?.reportedLocation) || 'Location unknown';
+  const place = incidentLocationLabel(incident);
   const confirmed = incident.verificationStatus === 'confirmed';
   const failed = incident.reports.some(report => report.processingStatus === 'failed');
   const busy = incident.reports.some(report => ['queued', 'processing'].includes(report.processingStatus));
@@ -58,7 +57,7 @@ export function IncidentCard({incident, demo = false, lead = false, onReview}: {
       {showPhoto && <img className={styles.photo} src={photo ?? undefined} alt={scene ? '' : 'Source photo: ' + readyPhoto?.filename}
         onError={() => setFailedPhoto(photo ?? undefined)} loading={lead ? 'eager' : 'lazy'} fetchPriority={lead ? 'high' : 'auto'}/>}
       <div className={styles.cardTop}>
-        <span className={styles.priority} data-rank={rank}><i/>{priority[rank] ?? 'Unassessed'}</span>
+        <span className={styles.priority} data-rank={rank}><i/>{queuePriorityLabel(rank)}</span>
         {showPhoto && <span className={styles.credit}>{scene ? 'AI-generated scene' : 'Source photo'}</span>}
       </div>
       <div className={styles.headline}>

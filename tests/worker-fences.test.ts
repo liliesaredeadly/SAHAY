@@ -9,10 +9,14 @@ import {processAttachment} from '../domains/media/processing';
 import {createTranscriber} from '../domains/media/transcribe';
 import {ProviderError} from '../packages/core/src/provider';
 import type {ProviderInput,ProviderResponse} from '../packages/core/src/types';
+vi.mock('node:fs/promises',async importOriginal=>{
+ const fs=await importOriginal<typeof import('node:fs/promises')>();
+ return {...fs,mkdtemp:vi.fn(fs.mkdtemp),writeFile:vi.fn(fs.writeFile)};
+});
 vi.mock('../domains/media/processing',()=>({processAttachment:vi.fn()}));
 vi.mock('../domains/media/transcribe',()=>({createTranscriber:vi.fn()}));
 let directory:string;
-beforeEach(async()=>{directory=await mkdtemp(join(tmpdir(),'sahay-job-fixture-'));vi.mocked(processAttachment).mockReset();vi.mocked(createTranscriber).mockReset();});
+beforeEach(async()=>{vi.stubEnv('AI_MAX_CALLS','25');directory=await mkdtemp(join(tmpdir(),'sahay-job-fixture-'));vi.mocked(processAttachment).mockReset();vi.mocked(createTranscriber).mockReset();});
 afterEach(async()=>{vi.useRealTimers();vi.unstubAllEnvs();await rm(directory,{recursive:true,force:true});});
 const modelData={languages:['en'],reportedLocation:null,affectedPeople:null,peopleText:null,injuries:null,confidence:null,evidence:[],needs:[],observations:[]};
 function fixture(){
@@ -29,6 +33,19 @@ function fixture(){
 }
 async function processed(audio=false){const path=join(directory,crypto.randomUUID()+'.mp4');await writeFile(path,'clip');const audioPath=audio?join(directory,crypto.randomUUID()+'.wav'):null;if(audioPath)await writeFile(audioPath,'fixture');return {path,mime:'video/mp4',bytes:4,durationSeconds:1,frames:[{dataUrl:'data:image/jpeg;base64,AAAA',atSeconds:.125}],audioPath};}
 describe('Supabase background job boundaries',()=>{
+ describe.each(['setup','write'])('scratch %s',phase=>{
+  it.each(['ENOSPC','EACCES','EPERM','EROFS'])('retries %s without rejecting the attachment',async code=>{
+   const f=fixture();
+   f.provider.configured=false;
+   const failure=Object.assign(new Error('Scratch storage unavailable'),{code});
+   if(phase==='setup')vi.mocked(mkdtemp).mockRejectedValueOnce(failure);
+   else vi.mocked(writeFile).mockRejectedValueOnce(failure);
+   await processJob(f.db as never,f.job,f.provider);
+   expect(f.rpc).toHaveBeenCalledWith('retry_processing_job',expect.objectContaining({p_job_id:f.job.id,p_attempt:f.job.attempts,p_delay_seconds:2}));
+   expect(f.rpc.mock.calls.some(([name])=>name==='update_processed_media'||name==='finish_processing_job')).toBe(false);
+   expect(f.provider.generate).not.toHaveBeenCalled();
+  });
+ });
  it('translates into the selected regional language and finishes with the original triage intact',async()=>{
   const f=fixture();
   f.job.media=[];
