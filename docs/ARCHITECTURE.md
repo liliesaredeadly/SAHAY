@@ -73,7 +73,7 @@ stateDiagram-v2
   RESOLVED --> OPEN: authorized reopen + notes
 ```
 
-An incident remains active while any need is unresolved. Resolution records identify the authenticated human and preserve notes/time. Duplicate linking requires source location evidence and does not add counts or increase severity. Original report text remains separate from interpretations; PII masking occurs before persistence in this synthetic-data prototype.
+An incident remains active while any need is unresolved. Resolution records identify the authenticated human and preserve notes/time. Duplicate linking requires source location evidence and does not add counts or increase severity. Exact source text and reported location are retained separately in the private, immutable evidence layer. Operational records and model inputs use PII-masked copies. Exact-source reads require ownership/role checks and create audit entries; masking is not a guarantee of complete de-identification.
 
 ## Runtime boundaries
 

@@ -27,8 +27,12 @@ for (const path of ['/login', '/register', '/forgot-password', '/reset-password'
     try {
       await page.goto(path, {waitUntil: 'commit'});
       await expect(submit).toBeVisible();
-      test.skip(await page.getByText(/Connect Supabase to enable secure accounts/).isVisible(),
-        'The build needs public Supabase configuration to enable account forms.');
+      const setupRequired = await page.getByText(/Connect Supabase to enable secure accounts/).isVisible();
+      if (process.env.CI) {
+        expect(setupRequired, 'CI must build and run with the nonfunctional public auth fixture configuration.').toBe(false);
+      } else {
+        test.skip(setupRequired, 'The build needs public Supabase configuration to enable account forms.');
+      }
       await expect.poll(() => heldScripts).toBeGreaterThan(0);
       expect(await inputs.count()).toBeGreaterThan(0);
       for (const input of await inputs.all()) await expect(input).toBeDisabled({timeout: 1500});

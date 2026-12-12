@@ -2,9 +2,15 @@
 
 Results are dated below. Local tests use synthetic data and media. Earlier passing runs do not certify later source changes or hosted integrations.
 
-## Latest local fixes and complete verification — 12 December 2026
+## Latest published checkpoint — 12 December 2026
 
-Production migration, deployment and GitHub push remain paused. The two pending SQL files are unchanged and unapplied. The current local build has not replaced the hosted website or worker. See the completed [production-readiness report](PRODUCTION-READINESS-2026-12-12.md), [SQL safety audit](MIGRATION-SAFETY-AUDIT-2026-12-12.md) and [testing commands](TESTING.md).
+The [Vercel release record](VERCEL-RELEASE-2026-12-12.md) supersedes the earlier hold below. The three reviewed SQL units were approved and applied; the website is on Vercel, the worker remains on Railway, and [the source repository](https://github.com/liliesaredeadly/SAHAY) is public. Cloud Run deployment remains incomplete.
+
+The published `f14d641` checkpoint passed TypeScript, the production build, 826 unit/database tests across 123 files and the separate PostgreSQL concurrency job. Its [GitHub CI run](https://github.com/liliesaredeadly/SAHAY/actions/runs/48986138712) passed 76 browser checks and skipped eight hydration cases because that build lacked public Supabase configuration. The separate configured Windows release run passed 84 browser checks. Those scopes are distinct; neither count certifies later local changes or every hosted integration.
+
+## Earlier local fixes checkpoint — 12 December 2026
+
+At this earlier checkpoint, production migration, deployment and GitHub push were paused and the two draft SQL files were unapplied. The later approved release described above superseded that hold. Retain this section as historical evidence alongside the [production-readiness report](PRODUCTION-READINESS-2026-12-12.md), [SQL safety audit](MIGRATION-SAFETY-AUDIT-2026-12-12.md) and [testing commands](TESTING.md).
 
 - Fixed the reproduced stale location-consent panel. Successful sharing/stopping acknowledges only the report ID; same-report visible/online/current-account panels reread immediately, coalesce in-flight invalidation and suppress stale private state. Explicit victim approval, session/version checks, foreground privacy and cross-device polling remain. The focused location suite passed 74 tests; both complete browser profiles passed the original failing journey.
 - Replaced the npm browser-test entry point with the reviewed owned-server/browser runner. Six native containment proofs and three actual Chrome worker proofs passed, preserving original assertion exit 1 and timeout 124. Tests do not target the user's browser. Separate per-profile/per-case artifacts retain failures. Both complete profile jobs drained to zero active processes; some owned Windows cleanup was forced.

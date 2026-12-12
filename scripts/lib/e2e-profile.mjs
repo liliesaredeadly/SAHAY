@@ -61,7 +61,9 @@ try{
   let startup='';
   server.stdout.on('data',part=>{startup=(startup+part.toString()).slice(-4096);if(startup.includes('Ready in'))serverReady=true;process.stdout.write(part);});
   server.stderr.on('data',part=>process.stderr.write(part));
-  const serverExit=watchExit(server);report('server_started',{serverPid:server.pid,origin});
+  const serverExit=watchExit(server);
+  serverExit.then(outcome=>report('server_exited',{serverPid:server.pid,...outcome}));
+  report('server_started',{serverPid:server.pid,origin});
   await waitForHealth(origin,serverExit);checkInterrupted();
   if(!serverReady||hasExited(server))throw new Error('Owned Next readiness unconfirmed');
   browserServer=await chromium.launchServer({channel:process.env.CI?undefined:'chrome',headless:true,host:'127.0.0.1',port:0,timeout:Math.min(20_000,remaining())});

@@ -35,9 +35,17 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # Nonfunctional public fixtures enable the local auth-form journeys.
+      # They cannot authenticate against a real project; browser tests block external requests.
       - run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://sahay-ci.invalid
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_sahay_ci_placeholder_not_a_credential
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://sahay-ci.invalid
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_sahay_ci_placeholder_not_a_credential
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

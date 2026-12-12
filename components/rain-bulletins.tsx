@@ -6,11 +6,17 @@ import type {SavedArea} from './citizen-area';
 
 interface Bulletin {id:string;headline:string;description:string;instruction:string;issuer:string;severity:string;effectiveAt:string;expiresAt:string;sourceUrl:string;language:string;}
 interface BulletinSet {checkedAt:string;warnings:Bulletin[];}
+interface RainBulletinsProps {area:SavedArea;demo:boolean;owner:string;}
 const format=(value:string)=>new Date(value).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})+' IST';
 function officialLink(value:string) {
   try {const url=new URL(value);return url.protocol==='https:' && /\.(gov|nic)\.in$/.test(url.hostname)?url.href:null;}catch{return null;}
 }
-export function RainBulletins({area,demo,owner}:{area:SavedArea;demo:boolean;owner:string}) {
+export function RainBulletins(props:RainBulletinsProps) {
+  const {area,demo,owner}=props;
+  const scope=JSON.stringify([owner,area.state,area.district,area.language,demo]);
+  return <ScopedRainBulletins key={scope} {...props}/>;
+}
+function ScopedRainBulletins({area,demo,owner}:RainBulletinsProps) {
   const [data,setData]=useState<BulletinSet|null>(null),[status,setStatus]=useState('Checking official bulletins…');
   const [refresh,setRefresh]=useState(0),[tick,setTick]=useState(()=>Date.now());
   useEffect(()=>{
