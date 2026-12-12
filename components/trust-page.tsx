@@ -13,7 +13,7 @@ const measures: Record<MetricKey,[string,string]> = {
   priorityAgreement:['Priority agreement','Matches on the four feed tiers, using the most urgent incident or open need. S0, S1, U0 and U1 count as Critical.'],
   falseEscalationRate:['False escalation rate','Share of labelled High, Medium or Low cases placed in the Critical tier.'],
   criticalMissRate:['Critical miss rate','Share of labelled Critical cases placed in a lower tier or left unassessed.'],
-  extractionAccuracy:['Extraction accuracy','Exact matches for location, headcount and injury wording across labelled cases.'],
+  extractionAccuracy:['Extraction field agreement','Exact label agreement for location, headcount and injury wording, including matches where both are Unknown. This is not a validated real-world accuracy measure.'],
   classificationAccuracy:['Classification accuracy','Cases matching both the labelled disaster and the full set of need domains.'],
   urgencyAccuracy:['Urgency accuracy','Cases matching overall severity and every labelled per-need urgency.'],
   verificationRate:['Manual review flag rate','Cases flagged by the pipeline for human verification.'],

@@ -1,6 +1,6 @@
 import {ambiguousCount, countsIn, INJECTION_PATTERN} from '../../packages/core/src/schema';
 import type {Evidence} from '../../types/domain';
-import {HISTORICAL,hasActiveScenario} from './policies';
+import {HISTORICAL,hasActiveScenario,sourceClauses} from './policies';
 import type {IntelligenceResult} from './types';
 
 type Fields = NonNullable<IntelligenceResult['fieldAssessments']>;
@@ -13,7 +13,7 @@ export function unknownFields(): Fields {
 
 export function sourceStatements(text: string, transcript: string): Evidence[] {
   return ([['text',text],['transcript',transcript]] as const).flatMap(([source, body]) =>
-    (hasActiveScenario(body) ? [] : body.split(/[.!?;\n।]+/u)).map(line => line.trim()).filter(quote =>
+    (hasActiveScenario(body) ? [] : sourceClauses(body)).filter(quote =>
       quote && quote.length <= 2000 && !INJECTION_PATTERN.test(quote) && !HISTORICAL.test(quote)
     ).map(quote => ({field: 'urgency', source, quote, atSeconds: null, confidence: null})));
 }

@@ -6,14 +6,16 @@ import {pathToFileURL} from 'node:url';
 import {configuredProvider} from '../domains/intelligence/provider';
 import {effectiveAiLimit} from '../domains/intelligence/budget';
 import {runIntelligence,duplicateCandidates} from '../domains/intelligence/pipeline';
-import {measure,type LabelledFixture} from '../domains/intelligence/evaluation';
+import {measure} from '../domains/intelligence/evaluation';
+import {parseLabelledDataset,parseLabelledFixtures} from '../domains/intelligence/evaluation-labels';
 import {INTELLIGENCE_VERSIONS} from '../domains/intelligence/prompts';
 import {mapIncident} from '../domains/review/incident-mapper';
 import {assessmentRecord} from '../domains/intelligence/assessment';
 import type {AIProvider} from '../packages/core/src/types';
 
 /** Every attempted provider request uses the same lifetime reservation contract as production. */
-export async function evaluateFixtures(fixtures:LabelledFixture[],provider:AIProvider,controls:{reserve:()=>Promise<void>;gate:()=>Promise<void>}) {
+export async function evaluateFixtures(input:unknown,provider:AIProvider,controls:{reserve:()=>Promise<void>;gate:()=>Promise<void>}) {
+  const fixtures=parseLabelledFixtures(input);
   const outputs = [], elapsedMs = [];
   for (const fixture of fixtures) {
     let reservationFailure:unknown;
@@ -34,7 +36,7 @@ export async function evaluateFixtures(fixtures:LabelledFixture[],provider:AIPro
 }
 
 export async function evaluate(args=process.argv.slice(2)) {
-  const dataset = JSON.parse(await readFile('eval/labelled-v3.json','utf8')) as {version:string;name:string;provenance:string;fixtures:LabelledFixture[]};
+  const dataset = parseLabelledDataset(JSON.parse(await readFile('eval/labelled-v3.json','utf8')));
   if(!args.includes('--live')) {
     console.log(`Offline dataset inspection: ${dataset.fixtures.length} synthetic development cases. No model calls or accuracy measurement. Use --live only with an approved remaining shared budget.`);
     return;

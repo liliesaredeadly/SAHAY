@@ -15,6 +15,8 @@ it('shows a recorded benchmark in the demo with its provenance, cohort and elaps
   expect(screen.getByText('810 ms')).toBeVisible();
   expect(screen.getByText('Denominator · 4')).toBeVisible();
   expect(screen.getByText('Synthetic labels')).toBeVisible();
+  expect(screen.getByRole('heading',{name:'Extraction field agreement'})).toBeVisible();
+  expect(screen.getByText(/including matches where both are Unknown/)).toBeVisible();
   expect(screen.getByRole('link',{name:'System status'})).toHaveAttribute('href','/demo?view=system');
 });
 it('keeps metrics unmeasured without a run and limits system status navigation to reviewers',async()=>{

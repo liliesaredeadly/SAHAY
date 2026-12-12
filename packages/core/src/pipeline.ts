@@ -2,7 +2,7 @@ import {maskPii} from './pii';
 import {VIDEO_DURATION_LIMIT} from './media-limits';
 export {maskPii} from './pii';
 import { EXTRACTOR_PROMPT, POLICY_VERSIONS, RESOURCE_CATALOG } from './prompts';
-import { EXTRACTION_JSON_SCHEMA, ExtractionValidationError, INJECTION_PATTERN, evidenceContexts, validateExtraction } from './schema';
+import { EXTRACTION_JSON_SCHEMA, ExtractionValidationError, INJECTION_PATTERN, evidenceContexts, sourceSentences, validateExtraction } from './schema';
 import type { AIProvider, Extraction, PipelineInput, PipelineResult, Priority, Report, StageTrace, Suggestion } from './types';
 
 export type PipelineErrorCode = 'provider_unconfigured' | 'provider_failed' | 'invalid_extraction' | 'unsupported_video' | 'invalid_input';
@@ -14,6 +14,7 @@ export class PipelineError extends Error {
 }
 
 const HISTORICAL = /\b(?:yesterday|last\s+(?:night|week|month|year)|earlier|previously|drill|simulation|hypothetical|pretend|he said|she said|quoted|would|might happen)\b|बीते|कल\s|अभ्यास|গতকাল|মহড়া/i;
+const CONDITIONAL = /\b(?:if|unless|what if|agar|jodi)\b|अगर|यदि|যদি/i;
 const NEGATIVE_DANGER = /\b(?:no one|nobody|not\s+(?:trapped|injured|in danger)|no\s+(?:injur\w*|danger)|safe(?:\s+now)?|non[- ]?urgent)\b|कोई\s+घायल\s+नहीं|सुरक्षित|আহত\s+নয়|নিরাপদ/i;
 const NEGATED_CLAIM = /\b(?:no one|nobody)\s+(?:(?:is|are|was|were)\s+)?(?:trapped|stranded|stuck|drowning)|\bnot\s+(?:trapped|stranded|stuck|drowning|in danger)|\b(?:not|no|without|don't)\b.*\b(?:need|rescue|boat|injur\w*)\b|\bno\s+(?:injur\w*|danger)\b|नहीं|আহত\s+নয়/i;
 const NEGATED_LIFE_DANGER = /\b(?:no one|nobody)\s+(?:(?:is|are|was|were)\s+)?(?:trapped|stranded|stuck|drowning)|\bnot\s+(?:trapped|stranded|stuck|drowning|in danger)|\bwater\s+(?:is\s+)?not\s+rising|\bno\s+(?:rising water|danger)\b|फंसे\s+नहीं|आटके\s+नहीं|আটকে\s+নেই/i;
@@ -27,10 +28,13 @@ const REQUEST = /\b(?:need|needs|required|request|want|chahiye|dorkar)\b|चा�
 function prioritize(extraction: Extraction, source: string): { priority: Priority; reason: string; flags: string[] } {
   const evidence = extraction.evidence.filter(item => ['urgency', 'injuries', 'resources'].includes(item.field));
   const flags: string[] = [];
-  const eligible = evidence.flatMap(item => evidenceContexts(source, item.quote).flatMap(context => context.split(/[.!?;\n।]|,(?=\s*(?:no|not|without|safe)\b)|\b(?:while|whereas|however|but)\b/i).map(part => ({ quote: item.quote, context: part, field: item.field })))).filter(item => {
-    if (HISTORICAL.test(item.context) || INJECTION_PATTERN.test(item.context)) { flags.push('historical_or_quoted_context'); return false; }
-    return true;
-  });
+  const eligible = evidence.flatMap(item => evidenceContexts(source,item.quote).flatMap(sourceSentences).flatMap(context=>{
+    if(HISTORICAL.test(context)||CONDITIONAL.test(context)||INJECTION_PATTERN.test(context)){
+      flags.push('historical_or_quoted_context');return [];
+    }
+    return context.split(/,(?=\s*(?:no|not|without|safe)\b)|\b(?:while|whereas|however|but)\b/i)
+      .map(part=>({quote:item.quote,context:part,field:item.field}));
+  }));
   const urgency = eligible.filter(item => item.field === 'urgency');
   const presentDanger = urgency.find(item => !NEGATED_LIFE_DANGER.test(item.context) && ((TRAPPED.test(item.context) && RISING.test(item.context)) || IMMEDIATE_DANGER.test(item.context)));
   if (presentDanger) {

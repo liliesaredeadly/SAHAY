@@ -11,7 +11,7 @@ import {translateReport, TRANSLATION_VERSION} from '../domains/intelligence/tran
 import {createTranscriber} from '../domains/media/transcribe';
 import {incidentSelection, mapIncident} from '../domains/review/incident-mapper';
 import {maskPii} from '../packages/core/src/pipeline';
-import {logAiFailure} from '../lib/operations/log';
+import {logAiFailure,logEvent} from '../lib/operations/log';
 import {isRetryableWorkError as transient} from '../lib/operations/retryable';
 import {effectiveAiLimit} from '../domains/intelligence/budget';
 
@@ -149,7 +149,17 @@ export async function processJob(db:SupabaseClient,job:ClaimedJob,provider:AIPro
      if(applied!==true){fence();return;}
     }else acceptedMedia.push(asset);
    }finally{
-    if(uploadedPath&&!committed){try{await db.storage.from('incident-media-processed').remove([uploadedPath]);}catch{/* A unique uncommitted object is never exposed through the media row. */}}
+    if(uploadedPath&&!committed){
+     let cleanupFailed=false;
+     try{const {error}=await db.storage.from('incident-media-processed').remove([uploadedPath]);cleanupFailed=Boolean(error);}
+     catch{cleanupFailed=true;}
+     if(cleanupFailed){
+      // Observe a possible orphan; durable reconciliation is still required.
+      mediaFlags.add('processed_media_cleanup_requires_review');
+      try{logEvent('processed_media_cleanup_failed',{jobId:job.id,generation:job.attempts},'error');}
+      catch{/* A logging outage must not change the original processing outcome. */}
+     }
+    }
    }
   }
   await requireClaim();

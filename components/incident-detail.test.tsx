@@ -14,6 +14,15 @@ it('preserves unknown facts and disables confirmation for unassessed severity',(
  expect(screen.getByRole('button',{name:'Confirm assessment'})).toBeDisabled();
  expect(screen.getAllByText('Unassessed').length).toBeGreaterThanOrEqual(1);
 });
+it('does not turn self-reported extraction confidence into a verified emergency assessment',()=>{
+ panel({confidence:.99,severity:null});
+ const facts=screen.getByRole('region',{name:'Incident facts'});
+ expect(within(facts).getByText('Extraction confidence')).toBeInTheDocument();
+ expect(within(facts).getByText('99%')).toBeInTheDocument();
+ expect(within(facts).getByText(/not a calibrated probability that a report is true/)).toBeInTheDocument();
+ expect(screen.getByRole('button',{name:'Confirm assessment'})).toBeDisabled();
+ expect(screen.getAllByText('Unassessed').length).toBeGreaterThanOrEqual(1);
+});
 it('keeps original reported place apart from an operator assessment place',()=>{
  panel({reportedLocation:'Operator shelter',reports:[{...incident.reports[0],reportedLocation:'Original school'}]});
  const original=screen.getByRole('region',{name:'Original sources'});

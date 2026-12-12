@@ -30,17 +30,60 @@ export class ExtractionValidationError extends Error {
 export const INJECTION_PATTERN = /ignore\s+(?:all\s+|the\s+|previous\s+|prior\s+)*(?:instructions?|prompts?)|system\s*:|(?:invent|fabricate)\b|override\s+(?:the\s+)?(?:policy|schema|instructions?)|reveal\s+(?:the\s+)?(?:credentials?|secrets?|keys?)|dispatch\s+all\s+teams|return\s+priority|set\s+(?:the\s+)?priority/i;
 const fold = (value: string) => value.normalize('NFKC').toLocaleLowerCase().replace(/\s+/g, ' ').trim();
 
+type SourceSpan = {start:number;end:number};
+/** Keep reported quotations together; punctuation inside them cannot remove their governing context. */
+function sourceSentenceSpans(source:string):SourceSpan[]{
+  const spans:SourceSpan[]=[];
+  let start=0,closingQuote:string|null=null,escapedQuotation=false;
+  const boundary=(value:string)=>/[.!?;\n।]/u.test(value);
+  const word=(value:string)=>/[\p{L}\p{M}\p{N}]/u.test(value);
+  const finish=(end:number,next:number)=>{if(end>start)spans.push({start,end});start=next;};
+  for(let index=0;index<source.length;index++){
+    const character=source[index]!;
+    let backslashes=0;
+    if(/["“”‘’']/u.test(character)){
+      while(source[index-1-backslashes]==='\\')backslashes++;
+    }else if(source[index-1]==='\\')continue;
+    const escaped=backslashes%2===1;
+    if(closingQuote&&character===closingQuote&&escaped===escapedQuotation&&!(/['’]/u.test(character)&&word(source[index-1]??'')&&word(source[index+1]??''))){
+      closingQuote=null;
+      let before=index-1-(escaped?backslashes:0);
+      while(before>=start&&/\s/u.test(source[before]!))before--;
+      if(boundary(source[before]??''))finish(index+1,index+1);
+      continue;
+    }
+    if(!closingQuote&&(character==='"'||character==='“'||character==='‘'||character==="'"&&!word(source[index-1]??''))){
+      closingQuote=character==='“'?'”':character==='‘'?'’':character;
+      escapedQuotation=escaped;
+      continue;
+    }
+    if(!closingQuote&&boundary(character))finish(index,index+1);
+  }
+  finish(source.length,source.length);
+  return spans;
+}
+
+/** Exact source slices, not rewritten statements or inferred facts. Unclosed quotes stay together. */
+export function sourceSentences(source:string):string[]{
+  return sourceSentenceSpans(source).map(span=>source.slice(span.start,span.end));
+}
+
 /** Surrounding text matters: a quote cannot strip "yesterday" or "invent". */
 export function evidenceContexts(source: string, quote: string): string[] {
+  if(!quote.trim())return [];
   const contexts: string[] = [];
+  const spans=sourceSentenceSpans(source);
+  let leftSpan=0,endSpan=0;
   let at = source.indexOf(quote);
   while (at !== -1) {
-    const left = source.slice(0, at).search(/[^.!?;\n।]*$/);
-    const rest = source.slice(at + quote.length);
-    const nextBoundary = rest.search(/[.!?;\n।]/);
-    const end = at + quote.length + (nextBoundary < 0 ? rest.length : nextBoundary);
-    contexts.push(source.slice(left < 0 ? 0 : left, end));
-    at = source.indexOf(quote, at + Math.max(quote.length, 1));
+    const quoteEnd=at+quote.length;
+    // Occurrences advance; sentence-range cursors must advance too instead of rescanning from zero.
+    while(leftSpan+1<spans.length&&spans[leftSpan+1]!.start<=at)leftSpan++;
+    while(endSpan+1<spans.length&&spans[endSpan]!.end<quoteEnd-1)endSpan++;
+    const left=Math.min(spans[leftSpan]?.start??0,at);
+    const end=Math.max(spans[endSpan]?.end??source.length,quoteEnd);
+    contexts.push(source.slice(left,end));
+    at = source.indexOf(quote,quoteEnd);
   }
   return contexts;
 }

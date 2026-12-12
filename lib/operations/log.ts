@@ -8,7 +8,8 @@ const providerCodes=['NOT_CONFIGURED','INVALID_CONFIG','INVALID_INPUT','UNSUPPOR
 type ProviderCode=typeof providerCodes[number]|'UNKNOWN_ERROR';
 type AiFailureContext={jobId:string;generation:number;stage:'extraction'|'translation';hasImages:boolean};
 type LogEvent = 'worker_started'|'worker_stopped'|'worker_start_failed'|'queue_unavailable'|
-  'queue_recovered'|'pulse_unavailable'|'pulse_recovered'|'job_started'|'job_write_failed'|'api_failure'|'ai_request_failed';
+  'queue_recovered'|'pulse_unavailable'|'pulse_recovered'|'job_started'|'job_write_failed'|'api_failure'|'ai_request_failed'|
+  'processed_media_cleanup_failed';
 type LogFields = {jobId?:string;generation?:number;status?:number;reference?:string;concurrency?:number;
   code?:ProviderCode;retryable?:boolean;stage?:AiFailureContext['stage'];hasImages?:boolean};
 
